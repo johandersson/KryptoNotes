@@ -31,6 +31,9 @@ public class TooltipHelper {
      * @param tooltip the tooltip text to show when the component is disabled
      */
     public static void enableTooltipOnDisabled(JComponent comp, String tooltip) {
+        if (comp == null) {
+            return;
+        }
         comp.setToolTipText(tooltip);
         comp.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
