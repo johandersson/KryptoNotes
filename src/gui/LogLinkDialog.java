@@ -5,7 +5,6 @@ import java.awt.Dialog;
 import java.awt.FlowLayout;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.*;
@@ -27,8 +26,8 @@ public final class LogLinkDialog extends JPanel {
     final JButton insertButton = new AccentButton("OK");
     final JButton cancelButton = new AccentButton("Cancel");
 
-    private final transient Supplier<List<List<String>>> entriesProvider;
     private final List<String> resultTimestamps = new ArrayList<>();
+    private List<List<String>> linkableEntries = List.of();
     private boolean clearingSensitiveState;
 
     LogLinkDialog(JTextComponent target, Predicate<String> entryExists, Runnable close) {
@@ -38,7 +37,6 @@ public final class LogLinkDialog extends JPanel {
     LogLinkDialog(JTextComponent target, Predicate<String> entryExists,
             Supplier<List<List<String>>> entriesProvider, Runnable close) {
         super(new BorderLayout(8, 8));
-        this.entriesProvider = entriesProvider;
         setBackground(java.awt.Color.WHITE);
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
@@ -143,6 +141,7 @@ public final class LogLinkDialog extends JPanel {
             close.run();
         });
 
+        linkableEntries = loadEntries(entriesProvider);
         refreshResults();
     }
 
@@ -150,32 +149,46 @@ public final class LogLinkDialog extends JPanel {
         if (!clearingSensitiveState) refreshResults();
     }
 
+    private static List<List<String>> loadEntries(Supplier<List<List<String>>> entriesProvider) {
+        try {
+            List<List<String>> entries = entriesProvider.get();
+            return entries == null ? List.of() : entries;
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+    }
+
     private void refreshResults() {
-        String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
+        String query = searchField.getText().trim();
         resultsModel.clear();
         resultTimestamps.clear();
-        List<List<String>> entries;
-        try {
-            entries = entriesProvider.get();
-        } catch (RuntimeException ex) {
-            return;
-        }
         // Newest entries first: the log file stores entries oldest-first.
-        for (int i = entries.size() - 1; i >= 0 && resultsModel.size() < MAX_RESULTS; i--) {
-            List<String> entry = entries.get(i);
+        for (int i = linkableEntries.size() - 1; i >= 0 && resultsModel.size() < MAX_RESULTS; i--) {
+            List<String> entry = linkableEntries.get(i);
             if (entry == null || entry.isEmpty()) continue;
             String header = entry.get(0).trim();
             String raw = header.replaceAll(" \\(\\d+\\)$", "");
             if (!utils.DateHandler.isTimestamp(raw)) continue;
+            if (!query.isEmpty() && !entryContains(entry, query)) continue;
             String preview = contentPreview(entry);
-            if (!query.isEmpty()
-                    && !header.toLowerCase(Locale.ROOT).contains(query)
-                    && !preview.toLowerCase(Locale.ROOT).contains(query)) {
-                continue;
-            }
             resultsModel.addElement(header + " — " + preview);
             resultTimestamps.add(raw);
         }
+    }
+
+    private static boolean entryContains(List<String> entry, String query) {
+        for (String line : entry) {
+            if (line != null && containsIgnoreCase(line, query)) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsIgnoreCase(String text, String query) {
+        int lastStart = text.length() - query.length();
+        for (int start = 0; start <= lastStart; start++) {
+            if (text.regionMatches(true, start, query, 0, query.length())) return true;
+        }
+        return false;
     }
 
     void insertSelected() {
@@ -191,6 +204,7 @@ public final class LogLinkDialog extends JPanel {
             resultsList.clearSelection();
             resultsModel.clear();
             resultTimestamps.clear();
+            linkableEntries = List.of();
             clearTextField(searchField);
             clearTextField(timestampField);
             errorLabel.setText(" ");

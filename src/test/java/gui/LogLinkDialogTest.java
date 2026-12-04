@@ -206,6 +206,20 @@ class LogLinkDialogTest {
     }
 
     @Test
+    void searchMatchesContentBeyondDisplayedPreview() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var entries = java.util.List.of(java.util.List.of(
+                    "13:23 2022-12-19", "x".repeat(120), "deeply hidden narwhal"));
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> entries, () -> {});
+
+            panel.searchField.setText("narwhal");
+
+            assertEquals(1, panel.resultsModel.size());
+            assertTrue(panel.resultsModel.get(0).contains("13:23 2022-12-19"));
+        });
+    }
+
+    @Test
     void pickingSelectedEntryInsertsLinkAndCloses() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var target = new JTextArea();
@@ -226,7 +240,10 @@ class LogLinkDialogTest {
                 providerCalls.incrementAndGet();
                 return PICKER_ENTRIES;
             }, () -> {});
+            int callsAfterOpen = providerCalls.get();
             panel.searchField.setText("groceries");
+            assertEquals(callsAfterOpen, providerCalls.get(),
+                    "Typing must search the entries already loaded by the dialog");
             panel.timestampField.setText("13:23 2022-12-19");
             int callsBeforeClear = providerCalls.get();
 
