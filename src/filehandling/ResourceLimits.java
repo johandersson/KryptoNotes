@@ -29,6 +29,10 @@ public final class ResourceLimits {
     // Be cautious: very large values may impact EDT responsiveness on low-RAM systems.
     public static final int MAX_ENTRIES_TO_RENDER_UI = 12_000;
 
+    // Character budget for the initial Full Log document. Styled text consumes
+    // substantially more memory than its source characters.
+    public static final int MAX_CHARACTERS_TO_RENDER_UI = 2 * 1024 * 1024;
+
     // Maximum size (in bytes) of a file that is allowed to be decrypted into
     // a single in-memory String. Files larger than this should be streamed
     // and processed incrementally to avoid OOM and secret exposure in heap.

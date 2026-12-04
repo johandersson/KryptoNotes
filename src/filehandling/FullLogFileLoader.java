@@ -239,21 +239,54 @@ public class FullLogFileLoader {
     }
 
     private List<List<String>> entriesForUiRender(ParsedLogData data) {
-        List<List<String>> entries = data.entriesToRender;
-        if (entries == null || entries.size() <= ResourceLimits.MAX_ENTRIES_TO_RENDER_UI) {
-            return entries == null ? List.of() : entries;
+        return selectEntriesForUiRender(
+            data.entriesToRender,
+            data.getTotalEntryCount(),
+            ResourceLimits.MAX_ENTRIES_TO_RENDER_UI,
+            ResourceLimits.MAX_CHARACTERS_TO_RENDER_UI);
+    }
+
+    static List<List<String>> selectEntriesForUiRender(
+            List<List<String>> entries, int totalEntryCount,
+            int maxEntries, int maxCharacters) {
+        if (entries == null || entries.isEmpty()) return List.of();
+        if (maxEntries <= 0 || maxCharacters <= 0) {
+            throw new IllegalArgumentException("Full Log render limits must be positive");
         }
 
         List<String> infoEntry = new ArrayList<>();
-        infoEntry.add("Showing " + ResourceLimits.MAX_ENTRIES_TO_RENDER_UI
-            + " most recent entries (UI-limited) out of " + data.getTotalEntryCount() + " total");
+        int start = entries.size();
+        int selectedCount = 0;
+        long selectedCharacters = 0;
+        for (int i = entries.size() - 1; i >= 0 && selectedCount < maxEntries; i--) {
+            long entryCharacters = entryCharacterCount(entries.get(i));
+            if (selectedCount > 0 && selectedCharacters + entryCharacters > maxCharacters) break;
+            start = i;
+            selectedCount++;
+            selectedCharacters += entryCharacters;
+            if (selectedCharacters >= maxCharacters) break;
+        }
+
+        if (start == 0) return entries;
+
+        infoEntry.add("Showing " + selectedCount
+            + " most recent entries (UI-limited) out of " + totalEntryCount + " total");
         infoEntry.add("Use the Log List view with filters to browse older entries.");
 
-        List<List<String>> uiSubset = new ArrayList<>(ResourceLimits.MAX_ENTRIES_TO_RENDER_UI + 1);
-        int start = Math.max(0, entries.size() - ResourceLimits.MAX_ENTRIES_TO_RENDER_UI);
+        List<List<String>> uiSubset = new ArrayList<>(selectedCount + 1);
         uiSubset.addAll(entries.subList(start, entries.size()));
         uiSubset.add(infoEntry);
         return uiSubset;
+    }
+
+    private static long entryCharacterCount(List<String> entry) {
+        if (entry == null) return 0;
+        long count = 0;
+        for (String line : entry) {
+            if (line != null) count += line.length();
+            count++;
+        }
+        return count;
     }
 
     /**

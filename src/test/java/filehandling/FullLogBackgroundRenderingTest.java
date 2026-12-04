@@ -2,6 +2,7 @@ package filehandling;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import encryption.EncryptionManager;
 import gui.HighlightableTextPane;
@@ -16,6 +17,22 @@ import org.junit.jupiter.api.io.TempDir;
 
 class FullLogBackgroundRenderingTest {
     @TempDir Path directory;
+
+    @Test
+    void limitsInitialRenderByCharactersAndKeepsNewestEntries() {
+        List<String> oldest = List.of("10:00 2026-09-11", "a".repeat(40));
+        List<String> middle = List.of("11:00 2026-09-11", "b".repeat(40));
+        List<String> newest = List.of("12:00 2026-09-11", "newest");
+        List<List<String>> entries = List.of(oldest, middle, newest);
+
+        List<List<String>> selected = FullLogFileLoader.selectEntriesForUiRender(
+            entries, entries.size(), 100, 80);
+
+        assertEquals(2, selected.size());
+        assertSame(newest, selected.get(0));
+        assertEquals("Showing 1 most recent entries (UI-limited) out of 3 total",
+            selected.get(1).get(0));
+    }
 
     @Test
     void buildsDocumentOffEdtAndInstallsItOnEdt() throws Exception {
