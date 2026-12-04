@@ -123,4 +123,36 @@ class StalePublicationRegressionTest {
             assertEquals(0, completed.get());
         } finally { release.countDown(); }
     }
+
+    @Test void queuedFlushCannotWritePlaintextCapturedBeforeSecurityClear() throws Exception {
+        Path file = directory.resolve("queued-flush.txt");
+        var cache = new FileCache();
+        cache.setPendingLines(List.of("13:00 2026-09-11", "private entry"));
+        var manager = new encryption.FileEncryptionManager(file, encryption.EncryptionManager.getInstance());
+        byte[] salt = encryption.EncryptionManager.getInstance().generateSalt();
+        manager.setEncryption("queued-flush-security-password".toCharArray(), salt);
+        var saver = new AsyncSaver(file, manager, new EntryEditor(file, manager, cache), cache, null);
+        var mutationLock = FileMutationCoordinator.lockFor(file);
+
+        mutationLock.lock();
+        try {
+            saver.flushPendingWritesAsync(null);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!mutationLock.hasQueuedThreads() && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(mutationLock.hasQueuedThreads());
+            cache.secureClear();
+        } finally {
+            mutationLock.unlock();
+        }
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (mutationLock.hasQueuedThreads() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertFalse(Files.exists(file), "a flush queued before lock cleanup must be cancelled");
+        manager.clearSensitiveData();
+        java.util.Arrays.fill(salt, (byte) 0);
+    }
 }

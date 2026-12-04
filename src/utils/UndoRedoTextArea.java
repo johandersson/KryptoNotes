@@ -19,6 +19,7 @@ package utils;
 
 import javax.swing.*;
 import javax.swing.text.AbstractDocument;
+import javax.swing.text.BadLocationException;
 import javax.swing.undo.CannotRedoException;
 import javax.swing.undo.CannotUndoException;
 import javax.swing.undo.UndoManager;
@@ -75,11 +76,22 @@ public final class UndoRedoTextArea extends JTextArea {
 
     public void clearSensitiveData() {
         AbstractDocument document = (AbstractDocument) getDocument();
-        setText("");
         if (document.getDocumentFilter() instanceof CompoundUndoDocumentFilter filter) {
             filter.cleanup();
-            document.setDocumentFilter(new CompoundUndoDocumentFilter(undoManager));
+            document.setDocumentFilter(null);
+        }
+        int length = document.getLength();
+        try {
+            if (length > 0) {
+                document.replace(0, length, "\0".repeat(length), null);
+                document.remove(0, length);
+            }
+        } catch (BadLocationException e) {
+            throw new IllegalStateException("Unable to clear sensitive editor content", e);
         }
         undoManager.discardAllEdits();
+        if (document.getDocumentFilter() == null) {
+            document.setDocumentFilter(new CompoundUndoDocumentFilter(undoManager));
+        }
     }
 }

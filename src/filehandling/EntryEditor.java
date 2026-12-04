@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 
 import encryption.FileEncryptionManager;
 import main.BackupManager;
@@ -46,6 +47,7 @@ public class EntryEditor {
     private final FileEncryptionManager encryptionManager;
     private final FileCache cache;
     private final EncryptedIncrementalJournal incrementalJournal;
+    private final ReentrantLock mutationLock;
     private BackupManager backupManager;
     
     public EntryEditor(Path filePath, FileEncryptionManager encryptionManager, FileCache cache) {
@@ -53,6 +55,7 @@ public class EntryEditor {
         this.encryptionManager = encryptionManager;
         this.cache = cache;
         this.incrementalJournal = new EncryptedIncrementalJournal(filePath, encryptionManager);
+        this.mutationLock = FileMutationCoordinator.lockFor(filePath);
     }
     
     public void setBackupManager(BackupManager backupManager) {
@@ -64,49 +67,48 @@ public class EntryEditor {
      */
     public void saveEntry(String text, String uniqueTimeStamp, boolean encrypted) throws Exception {
         if (text == null || text.isBlank()) return;
-        
-        String ls = System.lineSeparator();
-        String entry = LogFileFormat.createEntry(uniqueTimeStamp, text);
+        mutationLock.lock();
+        try {
+            String ls = System.lineSeparator();
+            String entry = LogFileFormat.createEntry(uniqueTimeStamp, text);
 
-        if (encrypted) {
-            long generation = cache.generation();
-            List<String> cachedLines = getEncryptedWorkingLines();
-            List<String> entryLines = Arrays.asList(entry.split("\r?\n", -1));
-            // Keep a blank line before the new timestamp so it is parsed as its own entry
-            LogFileFormat.ensureEntrySeparator(cachedLines);
-            cachedLines.addAll(entryLines);
-            List<String> normalized = LogFileFormat.normalizeSpacing(cachedLines);
-            incrementalJournal.appendEntryLines(entryLines);
-            cache.updateCachedLinesIfCurrent(normalized, generation);
-        } else {
-            // Normalize content lines: remove trailing blank lines from user-supplied text
-            List<String> contentLines = Arrays.asList(text.split("\r?\n", -1));
-            // Remove trailing blank lines
-            while (!contentLines.isEmpty() && contentLines.get(contentLines.size() - 1).isBlank()) {
-                contentLines = contentLines.subList(0, contentLines.size() - 1);
-            }
-            String normalizedContent = String.join(LogFileFormat.LINE_SEPARATOR, contentLines);
-            String entryToAppend = LogFileFormat.createEntry(uniqueTimeStamp, normalizedContent);
-
-            if (Files.exists(filePath)) {
-                if (backupManager != null) {
-                    backupManager.createNumberedBackup();
-                }
-                // Keep a blank line before the new timestamp so it is parsed as its own entry
-                String separatorPrefix = missingEntrySeparatorSuffix(filePath);
-                byte[] data = (separatorPrefix + entryToAppend).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                java.nio.file.Files.write(filePath, data, java.nio.file.StandardOpenOption.APPEND);
-                try {
-                    encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
-                } catch (Exception ignored) {}
+            if (encrypted) {
+                long generation = cache.generation();
+                List<String> cachedLines = getEncryptedWorkingLines();
+                List<String> entryLines = Arrays.asList(entry.split("\r?\n", -1));
+                LogFileFormat.ensureEntrySeparator(cachedLines);
+                cachedLines.addAll(entryLines);
+                List<String> normalized = LogFileFormat.normalizeSpacing(cachedLines);
+                incrementalJournal.appendEntryLines(entryLines);
+                cache.updateCachedLinesIfCurrent(normalized, generation);
             } else {
-                // For new files, ensure .LOG header exists for Notepad compatibility
-                String contentWithHeader = ".LOG" + ls + ls + entryToAppend;
-                java.nio.file.Files.write(filePath, contentWithHeader.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE);
-                try {
-                    encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
-                } catch (Exception ignored) {}
+                List<String> contentLines = Arrays.asList(text.split("\r?\n", -1));
+                while (!contentLines.isEmpty() && contentLines.get(contentLines.size() - 1).isBlank()) {
+                    contentLines = contentLines.subList(0, contentLines.size() - 1);
+                }
+                String normalizedContent = String.join(LogFileFormat.LINE_SEPARATOR, contentLines);
+                String entryToAppend = LogFileFormat.createEntry(uniqueTimeStamp, normalizedContent);
+
+                if (Files.exists(filePath)) {
+                    if (backupManager != null) {
+                        backupManager.createNumberedBackup();
+                    }
+                    String separatorPrefix = missingEntrySeparatorSuffix(filePath);
+                    byte[] data = (separatorPrefix + entryToAppend).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    java.nio.file.Files.write(filePath, data, java.nio.file.StandardOpenOption.APPEND);
+                    try {
+                        encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
+                    } catch (Exception ignored) {}
+                } else {
+                    String contentWithHeader = ".LOG" + ls + ls + entryToAppend;
+                    java.nio.file.Files.write(filePath, contentWithHeader.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE);
+                    try {
+                        encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
+                    } catch (Exception ignored) {}
+                }
             }
+        } finally {
+            mutationLock.unlock();
         }
     }
     
@@ -404,16 +406,31 @@ public class EntryEditor {
     }
 
     public List<String> getMergedEncryptedWorkingLines() throws Exception {
-        return getEncryptedWorkingLines();
+        mutationLock.lock();
+        try {
+            return getEncryptedWorkingLines();
+        } finally {
+            mutationLock.unlock();
+        }
     }
 
     public void compactEncryptedJournal() throws Exception {
-        incrementalJournal.compactNow();
+        mutationLock.lock();
+        try {
+            incrementalJournal.compactNow();
+        } finally {
+            mutationLock.unlock();
+        }
     }
 
     public void discardIncrementalJournal() {
-        incrementalJournal.clear();
-        cache.clearCachedLines();
+        mutationLock.lock();
+        try {
+            incrementalJournal.clear();
+            cache.clearCachedLines();
+        } finally {
+            mutationLock.unlock();
+        }
     }
 
     /**
@@ -431,32 +448,41 @@ public class EntryEditor {
     }
 
     void syncAfterFullEncryptedWrite(List<String> lines, long generation) {
-        incrementalJournal.clear();
-        cache.updateCachedLinesIfCurrent(lines, generation);
+        mutationLock.lock();
+        try {
+            incrementalJournal.clear();
+            cache.updateCachedLinesIfCurrent(lines, generation);
+        } finally {
+            mutationLock.unlock();
+        }
     }
     
     /**
      * Writes lines to file with backup and normalization.
      */
     public void writeLines(List<String> lines, boolean encrypted) throws Exception {
-        // Sort and normalize
-        List<String> sortedLines = EntrySorter.sortEntriesByTimestamp(lines);
-        List<String> normalized = LogFileFormat.normalizeSpacing(sortedLines);
+        mutationLock.lock();
+        try {
+            List<String> sortedLines = EntrySorter.sortEntriesByTimestamp(lines);
+            List<String> normalized = LogFileFormat.normalizeSpacing(sortedLines);
 
-        if (encrypted) {
-            if (backupManager != null) {
-                backupManager.createNumberedBackup();
+            if (encrypted) {
+                if (backupManager != null) {
+                    backupManager.createNumberedBackup();
+                }
+                encryptionManager.encryptFileFromLines(normalized);
+                syncAfterFullEncryptedWrite(normalized);
+            } else {
+                if (backupManager != null) {
+                    backupManager.createNumberedBackup();
+                }
+                Files.write(filePath, normalized);
+                try {
+                    encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
+                } catch (Exception ignored) {}
             }
-            encryptionManager.encryptFileFromLines(normalized);
-            syncAfterFullEncryptedWrite(normalized);
-        } else {
-            if (backupManager != null) {
-                backupManager.createNumberedBackup();
-            }
-            Files.write(filePath, normalized);
-            try {
-                encryption.CryptoUtils.setOwnerOnlyPermissions(filePath);
-            } catch (Exception ignored) {}
+        } finally {
+            mutationLock.unlock();
         }
     }
 }

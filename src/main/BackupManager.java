@@ -34,6 +34,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 import javax.swing.JFileChooser;
@@ -42,6 +43,7 @@ import javax.swing.SwingUtilities;
 
 import gui.DialogHelper;
 import gui.LoadingProgressDialog;
+import filehandling.FileMutationCoordinator;
 import security.AppPathPolicy;
 import security.BackupKeyDerivation;
 import security.SecurityFilePolicy;
@@ -306,44 +308,44 @@ public class BackupManager {
                 SwingUtilities.invokeLater(() -> finalDialog.setProgress(25));
             }
 
-            // Securely delete existing file if it exists
-            wipeBackupPair(backupPath);
+            ReentrantLock mutationLock = FileMutationCoordinator.lockFor(logPath);
+            mutationLock.lock();
+            try {
+                wipeBackupPair(backupPath);
 
-            if (progressDialog != null) {
-                LoadingProgressDialog finalDialog = progressDialog;
-                SwingUtilities.invokeLater(() -> finalDialog.setProgress(50));
+                if (progressDialog != null) {
+                    LoadingProgressDialog finalDialog = progressDialog;
+                    SwingUtilities.invokeLater(() -> finalDialog.setProgress(50));
+                }
+
+                TamperDetector tamperDetector = new TamperDetector();
+                SafeExecution.run(() -> tamperDetector.recordBaseline(logPath));
+
+                Files.copy(logPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
+                SafeExecution.run(() -> setOwnerOnlyPermissions(backupPath));
+                copyJournalSidecarIfPresent(logPath, backupPath);
+
+                if (SafeExecution.testOrFalse(() -> tamperDetector.isTampered(logPath))) {
+                    SecurityEventLogger.log("TamperDetected", "Log file was modified during backup: " + logPath);
+                }
+
+                appendBackupHmac(backupPath);
+                SecurityEventLogger.log("BackupCreated", "Backup file created and HMAC appended: " + backupPath);
+
+                if (!verifyBackupWithHmac(logPath, backupPath)) {
+                    SecurityEventLogger.log("BackupVerificationFailed", "Backup verification failed for: " + backupPath);
+                    wipeBackupPair(backupPath);
+                    return;
+                }
+            } finally {
+                mutationLock.unlock();
             }
-
-
-
-            // Tamper detection: check if log file has been externally modified
-            TamperDetector tamperDetector = new TamperDetector();
-            SafeExecution.run(() -> tamperDetector.recordBaseline(logPath));
-
-            Files.copy(logPath, backupPath, StandardCopyOption.REPLACE_EXISTING);
-            SafeExecution.run(() -> setOwnerOnlyPermissions(backupPath));
-            copyJournalSidecarIfPresent(logPath, backupPath);
-
-            // After copy, check for tampering
-            if (SafeExecution.testOrFalse(() -> tamperDetector.isTampered(logPath))) {
-                SecurityEventLogger.log("TamperDetected", "Log file was modified during backup: " + logPath);
-            }
-
-            // Compute and append HMAC for integrity verification
-            appendBackupHmac(backupPath);
-            SecurityEventLogger.log("BackupCreated", "Backup file created and HMAC appended: " + backupPath);
 
             if (progressDialog != null) {
                 LoadingProgressDialog finalDialog = progressDialog;
                 SwingUtilities.invokeLater(() -> finalDialog.setProgress(75));
             }
 
-
-            // Verify backup was created successfully (size and HMAC)
-            if (!verifyBackupWithHmac(logPath, backupPath)) {
-                SecurityEventLogger.log("BackupVerificationFailed", "Backup verification failed for: " + backupPath);
-                return;
-            }
 
             if (progressDialog != null) {
                 LoadingProgressDialog finalDialog = progressDialog;
@@ -486,8 +488,11 @@ public class BackupManager {
      * Backups are stored in the configured backup directory.
      */
     public void createNumberedBackup() {
+        ReentrantLock mutationLock = null;
         try {
             Path logPath = getLogFilePath();
+            mutationLock = FileMutationCoordinator.lockFor(logPath);
+            mutationLock.lock();
             AppPathPolicy.assertSafeRegularFile(logPath);
             if (!Files.exists(logPath)) {
                 return;
@@ -557,6 +562,10 @@ public class BackupManager {
         } catch (IOException | RuntimeException e) {
             // Don't fail the save operation if backup fails
             // Security: Don't log exception details to console
+        } finally {
+            if (mutationLock != null && mutationLock.isHeldByCurrentThread()) {
+                mutationLock.unlock();
+            }
         }
     }
 
@@ -581,6 +590,8 @@ public class BackupManager {
      * Rotates auto backups, keeping only the most recent MAX_AUTO_BACKUPS files.
      */
     private void rotateAutoBackups() {
+        ReentrantLock mutationLock = FileMutationCoordinator.lockFor(getLogFilePath());
+        mutationLock.lock();
         try {
             Path backupDirPath = getSafeBackupDirectoryPath();
             
@@ -589,21 +600,24 @@ public class BackupManager {
             }
             
             // Find all auto backup files
-            List<Path> backups = Files.list(backupDirPath)
-                .filter(p -> {
-                    String name = p.getFileName().toString();
-                    return name.startsWith(AUTO_BACKUP_PREFIX)
-                        && name.endsWith(ENCRYPTED_BACKUP_EXTENSION)
-                        && !name.endsWith(JOURNAL_BACKUP_SUFFIX);
-                })
-                .sorted(Comparator.comparing(p -> {
-                    try {
-                        return Files.getLastModifiedTime(p);
-                    } catch (IOException e) {
-                        return java.nio.file.attribute.FileTime.fromMillis(0L);
-                    }
-                }))
-                .collect(Collectors.toList());
+            List<Path> backups;
+            try (var files = Files.list(backupDirPath)) {
+                backups = files
+                    .filter(p -> {
+                        String name = p.getFileName().toString();
+                        return name.startsWith(AUTO_BACKUP_PREFIX)
+                            && name.endsWith(ENCRYPTED_BACKUP_EXTENSION)
+                            && !name.endsWith(JOURNAL_BACKUP_SUFFIX);
+                    })
+                    .sorted(Comparator.comparing(p -> {
+                        try {
+                            return Files.getLastModifiedTime(p);
+                        } catch (IOException e) {
+                            return java.nio.file.attribute.FileTime.fromMillis(0L);
+                        }
+                    }))
+                    .collect(Collectors.toList());
+            }
             
             // Securely delete oldest backups if we exceed the limit
             while (backups.size() > MAX_AUTO_BACKUPS) {
@@ -614,6 +628,8 @@ public class BackupManager {
             
         } catch (IOException | RuntimeException e) {
             // Silently fail rotation
+        } finally {
+            mutationLock.unlock();
         }
     }
     
@@ -666,18 +682,15 @@ public class BackupManager {
         return Paths.get(basePath.toString() + JOURNAL_BACKUP_SUFFIX);
     }
 
-    private void copyJournalSidecarIfPresent(Path sourceLogPath, Path backupPath) {
+    private void copyJournalSidecarIfPresent(Path sourceLogPath, Path backupPath) throws IOException {
         Path sourceJournalPath = getJournalSidecarPath(sourceLogPath);
         if (!Files.exists(sourceJournalPath)) {
             return;
         }
 
         Path backupJournalPath = getJournalSidecarPath(backupPath);
-        try {
-            Files.copy(sourceJournalPath, backupJournalPath, StandardCopyOption.REPLACE_EXISTING);
-            setOwnerOnlyPermissions(backupJournalPath);
-        } catch (IOException | RuntimeException ignored) {
-        }
+        Files.copy(sourceJournalPath, backupJournalPath, StandardCopyOption.REPLACE_EXISTING);
+        setOwnerOnlyPermissions(backupJournalPath);
     }
 
     private void wipeBackupPair(Path backupPath) {

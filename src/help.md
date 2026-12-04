@@ -148,9 +148,15 @@ If the app is terminated unexpectedly (e.g., crash, forced quit):
 * File overwrite uses best-effort secure deletion
 * On SSDs, deletion is not guaranteed due to hardware behavior
 
-### Restore
+### Import
 
-In **Settings**, choose **Restore from Backup** and select your encrypted `.enc` or `.bak.enc` file. Confirm twice to replace the active log; the dialog compares file sizes.
+In **Settings**, choose **Import from Backup** and select your encrypted `.enc` or `.bak.enc` file. Unique entries from the active log and backup are preserved. If matching timestamps are found, KryptoNotes previews both versions:
+
+* **Overwrite Duplicates** replaces current entries at those timestamps with the backup versions
+* **Merge Duplicates** keeps both current and backup entries
+* **Cancel** leaves the active log unchanged
+
+Duplicate previews contain decrypted note text and are treated as sensitive windows. Locking the app closes and clears the preview and cancels the import.
 
 # 🔐 Encryption
 

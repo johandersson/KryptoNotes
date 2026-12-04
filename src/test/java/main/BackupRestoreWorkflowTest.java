@@ -23,7 +23,10 @@ import encryption.EncryptionDetector;
 import encryption.EncryptionException;
 import encryption.EncryptionManager;
 import encryption.FileEncryptionManager;
+import filehandling.BackupDuplicateResolution;
+import filehandling.BackupImportPreview;
 import filehandling.LogFileHandler;
+import filehandling.LogParser;
 
 class BackupRestoreWorkflowTest {
     private static final String TIMESTAMP = "12:34 2026-09-11";
@@ -188,6 +191,46 @@ class BackupRestoreWorkflowTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void encryptedBackupImportOverwritesDuplicateTimestampsAndKeepsUniqueEntries() throws Exception {
+        Path backup = createImportBackup();
+        LogFileHandler handler = new LogFileHandler(logPath, EncryptionManager.getInstance());
+        try {
+            handler.setEncryption(password, salt);
+            BackupImportPreview preview = handler.previewBackupImport(backup);
+            assertEquals(1, preview.duplicates().size());
+            assertEquals(TIMESTAMP, preview.duplicates().get(0).timestamp());
+            assertEquals(1, preview.newEntryCount());
+
+            handler.importBackup(backup, BackupDuplicateResolution.OVERWRITE);
+
+            List<String> lines = handler.getLines();
+            assertFalse(lines.contains("Recovered entry"));
+            assertTrue(lines.contains("Backup replacement"));
+            assertTrue(lines.contains("Backup only"));
+        } finally {
+            handler.clearSensitiveData();
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void encryptedBackupImportMergesDuplicateTimestamps() throws Exception {
+        Path backup = createImportBackup();
+        LogFileHandler handler = new LogFileHandler(logPath, EncryptionManager.getInstance());
+        try {
+            handler.setEncryption(password, salt);
+            handler.importBackup(backup, BackupDuplicateResolution.MERGE);
+
+            List<String> lines = handler.getLines();
+            assertTrue(lines.contains("Recovered entry"));
+            assertTrue(lines.contains("Backup replacement"));
+            assertTrue(lines.contains("Backup only"));
+            assertEquals(3, LogParser.parseAllEntries(lines).size());
+        } finally {
+            handler.clearSensitiveData();
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(BackupType.class)
     void renamedBackupStillRejectsWrongPassword(BackupType type) throws Exception {
@@ -232,6 +275,22 @@ class BackupRestoreWorkflowTest {
         }
         assertArrayEquals(original, Arrays.copyOf(Files.readAllBytes(backup), original.length));
         return backup;
+    }
+
+    private Path createImportBackup() throws Exception {
+        Path backup = backupDir.resolve("import-source.enc");
+        FileEncryptionManager writer = new FileEncryptionManager(backup, EncryptionManager.getInstance());
+        try {
+            writer.setEncryption(password, salt);
+            writer.encryptFileFromLines(List.of(
+                ".LOG", "",
+                TIMESTAMP, "Backup replacement", "",
+                "13:00 2026-09-11", "Backup only"
+            ));
+            return backup;
+        } finally {
+            writer.clearSensitiveData();
+        }
     }
 
     private Path restoreAsHomeLog(Path backup) throws Exception {

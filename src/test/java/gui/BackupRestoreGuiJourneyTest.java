@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import encryption.EncryptionManager;
+import filehandling.BackupDuplicateResolution;
 import filehandling.LogFileHandler;
 import main.BackupManager;
 
@@ -99,48 +100,56 @@ class BackupRestoreGuiJourneyTest {
 
         logFileHandler.saveText("Note created after the backup", listModel);
         flushEdt();
+        String postBackupEntry = java.util.Collections.list(listModel.elements()).stream()
+            .filter(timestamp -> logFileHandler.loadEntry(timestamp).contains("Note created after the backup"))
+            .findFirst()
+            .orElseThrow();
+        logFileHandler.changeTimestamp(postBackupEntry, "23:59 1999-12-31", listModel);
+        flushEdt();
         assertTrue(logFileHandler.getLines().contains("Note created after the backup"));
 
-        restoreThroughGuiWorkflow(backup);
-        assertRestoredNotes();
+        importThroughGuiWorkflow(backup);
+        assertImportedNotes();
 
-        restoreThroughGuiWorkflow(backup);
-        assertRestoredNotes();
+        importThroughGuiWorkflow(backup);
+        assertImportedNotes();
     }
 
-    private void restoreThroughGuiWorkflow(Path backup) {
-        int[] confirmations = {0};
-        boolean restored = BackupRestoreWorkflow.restore(
+    private void importThroughGuiWorkflow(Path backup) {
+        int[] previews = {0};
+        boolean imported = BackupRestoreWorkflow.importBackup(
             logPath,
             backup,
-            (title, message) -> {
-                confirmations[0]++;
-                return true;
+            preview -> {
+                previews[0]++;
+                assertFalse(preview.duplicates().isEmpty());
+                return BackupDuplicateResolution.OVERWRITE;
             },
             (title, message) -> {
                 throw new AssertionError(title + ": " + message);
             },
             () -> {},
-            logFileHandler::restoreBackup
+            logFileHandler::previewBackupImport,
+            logFileHandler::importBackup
         );
 
-        assertTrue(restored);
-        assertEquals(2, confirmations[0]);
+        assertTrue(imported);
+        assertEquals(1, previews[0]);
     }
 
-    private void assertRestoredNotes() throws Exception {
+    private void assertImportedNotes() throws Exception {
         listModel.clear();
         logFileHandler.loadLogEntries(listModel);
         flushEdt();
 
         List<String> restoredLines = logFileHandler.getLines();
-        assertEquals(NOTES.size(), listModel.size());
+        assertEquals(NOTES.size() + 1, listModel.size());
         for (String note : NOTES) {
             for (String line : note.split("\\R")) {
                 assertTrue(restoredLines.contains(line), line);
             }
         }
-        assertFalse(restoredLines.contains("Note created after the backup"));
+        assertTrue(restoredLines.contains("Note created after the backup"));
     }
 
     private Path findBackup() throws Exception {

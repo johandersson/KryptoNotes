@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Backup snapshot/journal capture is serialized with encrypted writes and compaction to prevent mixed-generation backups
+- Import and restore cancel stale queued flushes; lock cleanup waits for active encrypted mutations before clearing keys and caches
+- Restore rolls back both snapshot and journal if either artifact cannot be installed
+- Duplicate-import previews are registered as sensitive windows, cleared, and closed automatically on lock
+- Entry and duplicate-preview Swing documents overwrite their backing content during lock cleanup to prevent live-heap recovery of removed plaintext
+
 ### Removed
 - **"Open in Notepad" / "Open in Text Editor" button** and the underlying `NotepadOpener` helper
 - **"Fix Linebreak Formatting" button** and the underlying `LogFileFormatter` helper

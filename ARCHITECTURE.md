@@ -28,10 +28,12 @@ flowchart LR
 * Encrypted-only storage path (plaintext mode removed)
 * AES-GCM + PBKDF2 derived keys
 * Incremental encrypted journal writes, compacted on lock/threshold
+* Per-log mutation coordination serializes saves, compaction, backup capture, import, restore, and lock cleanup
 * Numbered backup integrity via HMAC
 * Tamper-evident security event log (sequence + hash-chain + anchored metadata)
 * Link/file open checks and centralized security path policy gates
 * Strict owner-only permission enforcement for security-critical artifacts
+* Sensitive plaintext dialogs register with the session window registry and are cleared/disposed on lock
 * Local metadata-key protection is platform-specific: Windows uses current-user DPAPI when available; macOS/Linux use an AES-GCM-wrapped key whose random master secret is protected by file permissions. The latter is exposed if the app-data directory is copied; neither is hardware-backed.
 
 ## Security Persistence Flow

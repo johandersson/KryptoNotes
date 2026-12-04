@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 
 import javax.swing.DefaultListModel;
 
@@ -66,6 +67,7 @@ public class LogFileHandler implements LogFileOperations {
     private String backupDirectory = "";
     
     private final FileCache cache = new FileCache();
+    private final ReentrantLock mutationLock;
     // Listeners for UI components to refresh when file caches change
     private EntryLoader entryLoader;
     private EntryEditor entryEditor;
@@ -80,6 +82,7 @@ public class LogFileHandler implements LogFileOperations {
     public LogFileHandler(Path filePath, Encryptor encryptor) {
         this.filePath = filePath;
         this.encryptor = encryptor;
+        this.mutationLock = FileMutationCoordinator.lockFor(filePath);
         this.encryptionManager = new FileEncryptionManager(filePath, encryptor);
         this.entryLoader = new EntryLoader(this, encryptor);
         this.entryEditor = new EntryEditor(filePath, encryptionManager, cache);
@@ -345,8 +348,9 @@ public class LogFileHandler implements LogFileOperations {
      */
     public void flushPendingWrites() {
         if (!cache.hasPendingWrites()) return;
-        
+        mutationLock.lock();
         try {
+            if (!cache.hasPendingWrites()) return;
             List<String> pendingLines = cache.getPendingLines();
             if (!encryptionManager.isEncrypted()) {
                 throw new IllegalStateException(ENCRYPTED_ONLY_MSG);
@@ -368,6 +372,8 @@ public class LogFileHandler implements LogFileOperations {
         } catch (Exception e) {
             // Security: Don't expose internal error details
             showErrorDialog("<html><b>💾 Write Failed</b><br><br>Unable to save changes to disk.<br>Please check file permissions and disk space.</html>");
+        } finally {
+            mutationLock.unlock();
         }
     }
 
@@ -397,6 +403,7 @@ public class LogFileHandler implements LogFileOperations {
     public void changeTimestamp(String displayTimestamp, String newTimestamp, DefaultListModel<String> listModel) {
         if (!Files.exists(filePath)) return;
 
+        mutationLock.lock();
         try {
             // Parse display timestamp to get raw timestamp and occurrence
             String rawOldTs = getRawTimestamp(displayTimestamp);
@@ -455,6 +462,8 @@ public class LogFileHandler implements LogFileOperations {
             }
         } catch (Exception e) {
             showErrorDialog("<html><b>⏰ Timestamp Change Failed</b><br><br>Unable to change the timestamp.<br>Please try again.<br><br><i>Tip: Ensure the new timestamp is unique and valid.</i></html>");
+        } finally {
+            mutationLock.unlock();
         }
     }
 
@@ -624,40 +633,40 @@ public class LogFileHandler implements LogFileOperations {
 
     @Override
     public void enableEncryption(char[] pwd) throws Exception {
-        // Safety check: don't re-encrypt if already encrypted
-        if (encrypted && encryptionManager.isEncrypted()) {
-            throw new IllegalStateException("File is already encrypted. Use setEncryption() to set credentials.");
-        }
-        
-        this.salt = encryptor.generateSalt();
-        List<String> lines;
-        if (Files.exists(filePath)) {
-            lines = readAllLinesSafe(filePath);
-        } else {
-            lines = new ArrayList<>();
-        }
-        if (lines.isEmpty() || !LOG_HEADER.equalsIgnoreCase(lines.get(0).trim())) {
-            List<String> withHeader = new ArrayList<>();
-            withHeader.add(LOG_HEADER);
-            withHeader.add("");
-            withHeader.addAll(lines);
-            lines = withHeader;
-        }
-        // Do NOT write an unencrypted plaintext backup. Instead set up encryption
-        // and write the encrypted file, then create an encrypted backup copy.
-        encryptionManager.setEncryption(pwd, this.salt);
-        encryptionManager.encryptFileFromLines(lines);
-        // Create an encrypted backup copy to preserve previous state without leaving plaintext on disk
+        mutationLock.lock();
         try {
-            Path backupPathEnc = getBackupPath(filePath.getFileName().toString() + BACKUP_EXT_ENCRYPTED);
-            Files.copy(filePath, backupPathEnc, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception ignored) {
-            // Don't fail encryption if backup copy can't be created
+            if (encrypted && encryptionManager.isEncrypted()) {
+                throw new IllegalStateException("File is already encrypted. Use setEncryption() to set credentials.");
+            }
+
+            this.salt = encryptor.generateSalt();
+            List<String> lines;
+            if (Files.exists(filePath)) {
+                lines = readAllLinesSafe(filePath);
+            } else {
+                lines = new ArrayList<>();
+            }
+            if (lines.isEmpty() || !LOG_HEADER.equalsIgnoreCase(lines.get(0).trim())) {
+                List<String> withHeader = new ArrayList<>();
+                withHeader.add(LOG_HEADER);
+                withHeader.add("");
+                withHeader.addAll(lines);
+                lines = withHeader;
+            }
+            encryptionManager.setEncryption(pwd, this.salt);
+            encryptionManager.encryptFileFromLines(lines);
+            try {
+                Path backupPathEnc = getBackupPath(filePath.getFileName().toString() + BACKUP_EXT_ENCRYPTED);
+                Files.copy(filePath, backupPathEnc, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (Exception ignored) {
+                // Don't fail encryption if backup copy can't be created
+            }
+            cache.clearCachedLines();
+            encrypted = true;
+            notifyCacheInvalidationListeners();
+        } finally {
+            mutationLock.unlock();
         }
-        cache.clearCachedLines();
-        encrypted = true;
-        // Notify UI that encryption state changed and cached parsed data should be invalidated
-        notifyCacheInvalidationListeners();
     }
 
     private void invalidateEntryCache() {
@@ -791,18 +800,19 @@ public class LogFileHandler implements LogFileOperations {
     }
 
     public void setEncryption(char[] pwd, byte[] slt) throws Exception {
-        // Just set credentials - don't re-encrypt if already encrypted
-        // A restored file's salt can differ from the current settings.
-        byte[] headerSalt = encryption.EncryptionDetector.extractSaltFromHeader(filePath);
-        byte[] saltClone = headerSalt.length > 0 ? headerSalt : (slt != null ? slt.clone() : null);
-        encryptionManager.setEncryption(pwd, saltClone);
-        this.salt = saltClone;
-        this.encrypted = true;
-        // Clear cache to force re-read with new credentials
-        cache.clearCachedLines();
-        cache.invalidateEntryCache();
-        // Notify listeners that parsed/full-log cache should be invalidated
-        notifyCacheInvalidationListeners();
+        mutationLock.lock();
+        try {
+            byte[] headerSalt = encryption.EncryptionDetector.extractSaltFromHeader(filePath);
+            byte[] saltClone = headerSalt.length > 0 ? headerSalt : (slt != null ? slt.clone() : null);
+            encryptionManager.setEncryption(pwd, saltClone);
+            this.salt = saltClone;
+            this.encrypted = true;
+            cache.clearCachedLines();
+            cache.invalidateEntryCache();
+            notifyCacheInvalidationListeners();
+        } finally {
+            mutationLock.unlock();
+        }
     }
 
     @Override
@@ -953,7 +963,162 @@ public class LogFileHandler implements LogFileOperations {
         notifyCacheInvalidationListeners();
     }
 
+    public BackupImportPreview previewBackupImport(Path backupPath) throws Exception {
+        mutationLock.lock();
+        try {
+            BackupPaths backup = validateBackupForCurrentLog(backupPath);
+            return BackupImportPlanner.preview(getLines(), readBackupLines(backup));
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    public void importBackup(Path backupPath, BackupDuplicateResolution resolution) throws Exception {
+        mutationLock.lock();
+        List<String> pendingBeforeImport = cache.hasPendingWrites() ? cache.getPendingLines() : null;
+        try {
+            BackupPaths backup = validateBackupForCurrentLog(backupPath);
+            List<String> importedLines = BackupImportPlanner.merge(
+                getLines(), readBackupLines(backup), resolution);
+            cache.clearPendingWrites();
+            entryEditor.setBackupManager(backupManager);
+            entryEditor.writeLines(importedLines, true);
+            invalidateEntryCache();
+            notifyCacheInvalidationListeners();
+        } catch (Exception failure) {
+            if (pendingBeforeImport != null) {
+                cache.setPendingLines(pendingBeforeImport);
+            }
+            throw failure;
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
     public void restoreBackup(Path backupPath) throws java.io.IOException {
+        mutationLock.lock();
+        try {
+            restoreBackupLocked(backupPath);
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    private void restoreBackupLocked(Path backupPath) throws java.io.IOException {
+        BackupPaths validatedBackup = validateBackupForCurrentLog(backupPath);
+        Path target = filePath.toAbsolutePath().normalize();
+        Path backup = validatedBackup.snapshot();
+        Path backupJournal = validatedBackup.journal();
+        Path parent = target.getParent();
+        Path journal = target.resolveSibling(target.getFileName().toString() + ".journal.enc");
+        Path staged = Files.createTempFile(parent, ".kryptonotes-restore-", ".tmp");
+        Path stagedJournal = null;
+        Path originalSnapshot = Files.createTempFile(parent, ".kryptonotes-restore-original-", ".tmp");
+        Path originalJournal = null;
+        List<String> pendingBeforeRestore = cache.hasPendingWrites() ? cache.getPendingLines() : null;
+        boolean snapshotCommitted = false;
+        try {
+            Files.copy(backup, staged, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(staged);
+            if (Files.exists(backupJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                stagedJournal = Files.createTempFile(parent, ".kryptonotes-restore-journal-", ".tmp");
+                Files.copy(backupJournal, stagedJournal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(stagedJournal);
+            }
+
+            Files.copy(target, originalSnapshot, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(originalSnapshot);
+            if (Files.exists(journal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                originalJournal = Files.createTempFile(parent, ".kryptonotes-restore-original-journal-", ".tmp");
+                Files.copy(journal, originalJournal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(originalJournal);
+            }
+
+            cache.clearPendingWrites();
+            moveReplacing(staged, target);
+            snapshotCommitted = true;
+            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(target);
+            if (stagedJournal != null) {
+                moveReplacing(stagedJournal, journal);
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(journal);
+            } else {
+                if (Files.exists(journal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    main.SecureDeletionUtils.wipeFile(journal);
+                }
+            }
+            cache.clearCachedLines();
+            invalidateEntryCache();
+            notifyCacheInvalidationListeners();
+        } catch (java.io.IOException | RuntimeException failure) {
+            if (pendingBeforeRestore != null) {
+                cache.setPendingLines(pendingBeforeRestore);
+            }
+            if (snapshotCommitted) {
+                try {
+                    Files.copy(originalSnapshot, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    security.SecurityFilePolicy.ensureOwnerOnlyPermissions(target);
+                    if (originalJournal != null) {
+                        Files.copy(originalJournal, journal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        security.SecurityFilePolicy.ensureOwnerOnlyPermissions(journal);
+                    } else {
+                        Files.deleteIfExists(journal);
+                    }
+                } catch (Exception rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+            }
+            if (failure instanceof java.io.IOException ioFailure) {
+                throw ioFailure;
+            }
+            throw failure;
+        } finally {
+            Files.deleteIfExists(staged);
+            if (stagedJournal != null) {
+                Files.deleteIfExists(stagedJournal);
+            }
+            Files.deleteIfExists(originalSnapshot);
+            if (originalJournal != null) {
+                Files.deleteIfExists(originalJournal);
+            }
+        }
+    }
+
+    void moveReplacing(Path source, Path target) throws java.io.IOException {
+        try {
+            Files.move(source, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public void createManualBackup(Path backupPath) throws java.io.IOException {
+        mutationLock.lock();
+        try {
+            Path source = filePath.toAbsolutePath().normalize();
+            Path backup = backupPath.toAbsolutePath().normalize();
+            security.AppPathPolicy.assertSafeRegularFile(source);
+            security.AppPathPolicy.assertSafeDirectory(backup.getParent());
+            security.AppPathPolicy.assertSafeRegularFile(backup);
+            Files.copy(source, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(backup);
+
+            Path sourceJournal = source.resolveSibling(source.getFileName().toString() + ".journal.enc");
+            Path backupJournal = backup.resolveSibling(backup.getFileName().toString() + ".journal.enc");
+            if (Files.exists(sourceJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                security.AppPathPolicy.assertSafeRegularFile(sourceJournal);
+                security.AppPathPolicy.assertSafeRegularFile(backupJournal);
+                Files.copy(sourceJournal, backupJournal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(backupJournal);
+            } else if (Files.exists(backupJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                main.SecureDeletionUtils.wipeFile(backupJournal);
+            }
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    private BackupPaths validateBackupForCurrentLog(Path backupPath) throws java.io.IOException {
         Path target = filePath.toAbsolutePath().normalize();
         Path backup = backupPath.toAbsolutePath().normalize();
         security.AppPathPolicy.assertSafeRegularFile(target);
@@ -984,67 +1149,70 @@ public class LogFileHandler implements LogFileOperations {
                     java.util.Arrays.fill(journalSalt, (byte) 0);
                 }
             }
+            return new BackupPaths(backup, backupJournal);
         } finally {
             if (currentSalt != null) java.util.Arrays.fill(currentSalt, (byte) 0);
             java.util.Arrays.fill(backupSalt, (byte) 0);
         }
-
-        Path parent = target.getParent();
-        Path staged = Files.createTempFile(parent, ".kryptonotes-restore-", ".tmp");
-        Path stagedJournal = null;
-        try {
-            Files.copy(backup, staged, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(staged);
-            if (Files.exists(backupJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                stagedJournal = Files.createTempFile(parent, ".kryptonotes-restore-journal-", ".tmp");
-                Files.copy(backupJournal, stagedJournal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(stagedJournal);
-            }
-            try {
-                Files.move(staged, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                Files.move(staged, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-            security.SecurityFilePolicy.ensureOwnerOnlyPermissions(target);
-            entryEditor.discardIncrementalJournal();
-            Path journal = target.resolveSibling(target.getFileName().toString() + ".journal.enc");
-            if (stagedJournal != null) {
-                try {
-                    Files.move(stagedJournal, journal, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                    Files.move(stagedJournal, journal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
-                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(journal);
-            } else {
-                Files.deleteIfExists(journal);
-            }
-            cache.clearPendingWrites();
-            cache.clearCachedLines();
-            invalidateEntryCache();
-            notifyCacheInvalidationListeners();
-        } finally {
-            Files.deleteIfExists(staged);
-            if (stagedJournal != null) {
-                Files.deleteIfExists(stagedJournal);
-            }
-        }
     }
 
-    public void clearSensitiveData() {
-        encrypted = false;
-        if (salt != null) {
-            Arrays.fill(salt, (byte) 0);
-            salt = null;
-        }
-        encryptionManager.clearSensitiveData();
+    private List<String> readBackupLines(BackupPaths backup) throws Exception {
+        FileEncryptionManager snapshotManager = encryptionManager.duplicateFor(backup.snapshot());
+        List<String> lines;
         try {
-            cache.secureClear();
+            lines = stripLogHeader(snapshotManager.decryptFileToLines());
         } finally {
-            // Invalidate even when another cleanup operation fails.
-            if (entryLoader != null) entryLoader.invalidateCaches();
-            notifyCacheInvalidationListeners();
+            snapshotManager.clearSensitiveData();
+        }
+
+        if (Files.exists(backup.journal(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            FileEncryptionManager journalManager = encryptionManager.duplicateFor(backup.journal());
+            try {
+                List<String> journalLines = stripLogHeader(journalManager.decryptFileToLines());
+                if (!journalLines.isEmpty()) {
+                    LogFileFormat.ensureEntrySeparator(lines);
+                    lines.addAll(journalLines);
+                }
+            } finally {
+                journalManager.clearSensitiveData();
+            }
+        }
+        return lines;
+    }
+
+    private static List<String> stripLogHeader(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return new ArrayList<>();
+        }
+        int start = 0;
+        if (LOG_HEADER.equalsIgnoreCase(lines.get(0).trim())) {
+            start = 1;
+            if (lines.size() > 1 && lines.get(1).isBlank()) {
+                start = 2;
+            }
+        }
+        return new ArrayList<>(lines.subList(start, lines.size()));
+    }
+
+    private record BackupPaths(Path snapshot, Path journal) {}
+
+    public void clearSensitiveData() {
+        mutationLock.lock();
+        try {
+            encrypted = false;
+            if (salt != null) {
+                Arrays.fill(salt, (byte) 0);
+                salt = null;
+            }
+            encryptionManager.clearSensitiveData();
+            try {
+                cache.secureClear();
+            } finally {
+                if (entryLoader != null) entryLoader.invalidateCaches();
+                notifyCacheInvalidationListeners();
+            }
+        } finally {
+            mutationLock.unlock();
         }
     }
 

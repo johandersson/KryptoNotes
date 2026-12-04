@@ -6,12 +6,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import encryption.EncryptionManager;
 import encryption.FileEncryptionManager;
+import filehandling.BackupDuplicateResolution;
+import filehandling.BackupImportPreview;
 
 class BackupRestoreWorkflowTest {
     @TempDir
@@ -75,6 +78,56 @@ class BackupRestoreWorkflowTest {
             assertEquals(confirmationToDecline, confirmations[0]);
             assertEquals(0, restores[0]);
         }
+    }
+
+    @Test
+    void duplicateImportPreviewsAndAppliesSelectedResolution() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path backup = encryptedBackup("backup");
+        BackupImportPreview preview = new BackupImportPreview(
+            2,
+            1,
+            List.of(new BackupImportPreview.Duplicate(
+                "09:00 2026-12-01", "Current text", "Backup text"))
+        );
+        AtomicReference<BackupDuplicateResolution> applied = new AtomicReference<>();
+
+        boolean imported = BackupRestoreWorkflow.importBackup(
+            active,
+            backup,
+            selectedPreview -> {
+                assertEquals(preview, selectedPreview);
+                return BackupDuplicateResolution.OVERWRITE;
+            },
+            (title, message) -> fail(message),
+            () -> {},
+            selected -> preview,
+            (selected, resolution) -> applied.set(resolution)
+        );
+
+        assertTrue(imported);
+        assertEquals(BackupDuplicateResolution.OVERWRITE, applied.get());
+        assertTrue(preview.duplicates().isEmpty());
+    }
+
+    @Test
+    void cancellingDuplicatePreviewDoesNotImport() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path backup = encryptedBackup("backup");
+        BackupImportPreview preview = new BackupImportPreview(1, 0, List.of());
+
+        boolean imported = BackupRestoreWorkflow.importBackup(
+            active,
+            backup,
+            selectedPreview -> null,
+            (title, message) -> fail(message),
+            () -> fail("Cancelled import must not report success"),
+            selected -> preview,
+            (selected, resolution) -> fail("Cancelled import must not modify the log")
+        );
+
+        assertFalse(imported);
+        assertTrue(preview.duplicates().isEmpty());
     }
 
     private Path encryptedBackup(String content) throws Exception {

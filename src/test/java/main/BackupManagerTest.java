@@ -8,8 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+
+import filehandling.FileMutationCoordinator;
 
 public class BackupManagerTest {
 
@@ -125,5 +129,37 @@ public class BackupManagerTest {
         byte[] backup = Files.readAllBytes(mostRecentBackup);
         byte[] modified = "Modified content".getBytes(StandardCharsets.UTF_8);
         assertArrayEquals(modified, Arrays.copyOf(backup, modified.length));
+    }
+
+    @Test
+    void automaticBackupWaitsForActiveFileMutation() throws Exception {
+        testSettings.setProperty("autoBackupEnabled", "true");
+        backupManager.deriveAndSetHmacKey(
+            "backup-mutation-lock-password".toCharArray(), new byte[16]);
+        var mutationLock = FileMutationCoordinator.lockFor(tempLogFile);
+        CountDownLatch completed = new CountDownLatch(1);
+
+        mutationLock.lock();
+        try {
+            Thread backupThread = new Thread(() -> {
+                try {
+                    backupManager.performAutomaticBackup();
+                } finally {
+                    completed.countDown();
+                }
+            });
+            backupThread.start();
+            assertFalse(completed.await(250, TimeUnit.MILLISECONDS));
+            try (var files = Files.list(tempBackupDir)) {
+                assertEquals(0, files.count());
+            }
+        } finally {
+            mutationLock.unlock();
+        }
+
+        assertTrue(completed.await(5, TimeUnit.SECONDS));
+        try (var files = Files.list(tempBackupDir)) {
+            assertEquals(1, files.filter(path -> path.getFileName().toString().endsWith(".enc")).count());
+        }
     }
 }

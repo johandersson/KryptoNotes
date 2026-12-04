@@ -24,7 +24,7 @@ KryptoNotes keeps the familiar `.LOG`-style workflow but uses **encrypted storag
 * Entry workflow, timestamps, search, and markdown rendering stay integrated in the app
 * Backups preserve encrypted data format
 
-To restore, choose **Restore from Backup** in Settings and select your encrypted `.enc` or `.bak.enc` file. Confirm twice to replace the active log; the dialog compares file sizes.
+To import, choose **Import from Backup** in Settings and select your encrypted `.enc` or `.bak.enc` file. KryptoNotes preserves unique entries and previews entries with duplicate timestamps. Choose **Overwrite Duplicates** to use the backup versions or **Merge Duplicates** to keep both versions.
 
 Inspired by [the .LOG functionality in Windows Notepad](https://www.howtogeek.com/258545/how-to-use-notepad-to-create-a-dated-log-or-journal-file/), KryptoNotes extends the workflow with:
 

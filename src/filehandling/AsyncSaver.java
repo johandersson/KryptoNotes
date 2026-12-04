@@ -3,6 +3,7 @@ package filehandling;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import encryption.FileEncryptionManager;
 import main.BackupManager;
@@ -15,6 +16,7 @@ public class AsyncSaver {
     private final FileEncryptionManager encryptionManager;
     private final EntryEditor entryEditor;
     private final FileCache cache;
+    private final ReentrantLock mutationLock;
     private BackupManager backupManager;
     public void setBackupManager(BackupManager backupManager) {
         this.backupManager = backupManager;
@@ -25,6 +27,7 @@ public class AsyncSaver {
         this.encryptionManager = encryptionManager;
         this.entryEditor = entryEditor;
         this.cache = cache;
+        this.mutationLock = FileMutationCoordinator.lockFor(filePath);
         this.backupManager = backupManager;
     }
 
@@ -118,7 +121,6 @@ public class AsyncSaver {
 
     public void flushPendingWritesAsync(Runnable onComplete) {
         final long session = cache.securityGeneration();
-        final long generation = cache.generation();
         final boolean encrypted = encryptionManager.isEncrypted();
         if (!cache.hasPendingWrites()) {
             completeIfCurrent(session, onComplete);
@@ -129,26 +131,29 @@ public class AsyncSaver {
             if (!cache.isSecurityCurrent(session)) return;
             gui.BackgroundProgress progress = gui.BackgroundProgress.show("Saving", "Saving file...");
 
+            mutationLock.lock();
             try {
+                if (!cache.isSecurityCurrent(session) || !cache.hasPendingWrites()) {
+                    return;
+                }
+                long generation = cache.generation();
                 List<String> pendingLines = cache.getPendingLines();
-                    if (encrypted) {
-                        if (backupManager != null) backupManager.createNumberedBackup();
-                        if (encryptionManager != null) {
-                            encryptionManager.encryptFileFromLines(pendingLines);
-                        }
-                        // Keep the in-memory hydration cache and incremental journal in sync
-                        // with the authoritative content we just wrote, otherwise the next
-                        // read could fall back to stale pre-write content.
-                        entryEditor.syncAfterFullEncryptedWrite(pendingLines, generation);
+                if (encrypted) {
+                    if (backupManager != null) backupManager.createNumberedBackup();
+                    if (encryptionManager != null) {
+                        encryptionManager.encryptFileFromLines(pendingLines);
+                    }
+                    entryEditor.syncAfterFullEncryptedWrite(pendingLines, generation);
                 } else {
                     if (backupManager != null) backupManager.createNumberedBackup();
                     Files.write(filePath, pendingLines);
                     try { encryption.CryptoUtils.setOwnerOnlyPermissions(filePath); } catch (Exception ignored) {}
                 }
                 if (cache.isSecurityCurrent(session)) cache.clearPendingWrites();
-                } catch (Exception e) {
+            } catch (Exception e) {
                 completeIfCurrent(session, () -> filehandling.DialogHandler.showErrorDialog("<html><b>💾 Write Failed</b><br><br>Unable to save changes to disk.</html>"));
             } finally {
+                mutationLock.unlock();
                 progress.close();
             }
 

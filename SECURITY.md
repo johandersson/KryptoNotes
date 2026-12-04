@@ -350,6 +350,15 @@ flowchart TD
     style DecryptFail fill:#E74C3C,stroke:#333,color:#fff
 ```
 
+### Backup Import and Mutation Safety
+
+- Encrypted snapshot and journal sidecars are captured under one per-log mutation lock.
+- Saves, pending-write flushes, journal compaction, backup capture, import, restore, and lock cleanup cannot commit concurrently.
+- Import validates and decrypts the backup again after the duplicate decision; stale preview data is never trusted for the write.
+- Restore stages both artifacts and keeps encrypted rollback copies of the active pair until both replacements succeed.
+- Duplicate previews are sensitive windows. Manual or automatic lock clears their UI content, zeroizes mutable preview buffers, disposes the dialog, and cancels the import.
+- Lock cleanup overwrites Swing document backing content before clearing entry editors and backup previews, preventing removed plaintext from remaining strongly reachable through document gap buffers.
+
 ---
 
 ## File Permissions & Hardening

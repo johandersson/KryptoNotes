@@ -51,6 +51,8 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import filehandling.BackupDuplicateResolution;
+import filehandling.BackupImportPreview;
 import filehandling.LogFileHandler;
 import main.BackupManager;
 import main.LogTextEditor;
@@ -227,8 +229,8 @@ public final class SettingsPanel extends JPanel {
 
         var backupButton = new StandardButton("Backup Log File", new Color(0xE0E0E0), new Color(0xB0B0B0));
         backupButton.addActionListener(e -> backupLogFile());
-        var restoreButton = new StandardButton("Restore from Backup", new Color(0xE0E0E0), new Color(0xB0B0B0));
-        restoreButton.addActionListener(e -> restoreLogFile());
+        var restoreButton = new StandardButton("Import from Backup", new Color(0xE0E0E0), new Color(0xB0B0B0));
+        restoreButton.addActionListener(e -> importBackupFile());
 
         panel.add(backupButton);
         panel.add(restoreButton);
@@ -756,19 +758,7 @@ public final class SettingsPanel extends JPanel {
                     security.AppPathPolicy.assertSafeRegularFile(encryptedLogPath);
                     security.AppPathPolicy.assertSafeDirectory(selectedDir);
                     security.AppPathPolicy.assertSafeRegularFile(backupPath);
-                    Files.copy(encryptedLogPath, backupPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    Path encryptedJournalPath = encryptedLogPath.resolveSibling(
-                        encryptedLogPath.getFileName().toString() + ".journal.enc");
-                    Path backupJournalPath = backupPath.resolveSibling(
-                        backupPath.getFileName().toString() + ".journal.enc");
-                    if (Files.exists(encryptedJournalPath)) {
-                        security.AppPathPolicy.assertSafeRegularFile(encryptedJournalPath);
-                        security.AppPathPolicy.assertSafeRegularFile(backupJournalPath);
-                        Files.copy(encryptedJournalPath, backupJournalPath,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    } else if (Files.exists(backupJournalPath)) {
-                        SecureDeletionUtils.wipeFile(backupJournalPath);
-                    }
+                    logFileHandler.createManualBackup(backupPath);
 
                     var settingsSource = security.AppPathPolicy.settingsFilePath();
                     if (Files.exists(settingsSource)) {
@@ -790,9 +780,9 @@ public final class SettingsPanel extends JPanel {
         }
     }
 
-    private void restoreLogFile() {
+    private void importBackupFile() {
         var chooser = new JFileChooser();
-        chooser.setDialogTitle("Select Backup File to Restore");
+        chooser.setDialogTitle("Select Backup File to Import");
         chooser.setCurrentDirectory(new java.io.File(System.getProperty("user.home")));
         chooser.setFileFilter(new javax.swing.filechooser.FileFilter() {
             @Override
@@ -811,23 +801,73 @@ public final class SettingsPanel extends JPanel {
         }
 
         Path backupPath = chooser.getSelectedFile().toPath();
-        boolean restored = BackupRestoreWorkflow.restore(
+        boolean imported = BackupRestoreWorkflow.importBackup(
             logFileHandler.getFilePath(),
             backupPath,
-            (title, message) -> DialogHelper.confirm(editor, title, message),
+            this::selectDuplicateResolution,
             (title, message) -> DialogHelper.showError(editor, title, message),
-            () -> DialogHelper.showSuccess(editor, "Restore Complete", "Backup Restored",
-                "The backup has replaced the active log file."),
-            logFileHandler::restoreBackup
+            () -> DialogHelper.showSuccess(editor, "Import Complete", "Backup Imported",
+                "Unique entries were preserved and duplicate entries were handled using your selection."),
+            logFileHandler::previewBackupImport,
+            logFileHandler::importBackup
         );
-        if (restored && editor != null) {
+        if (imported && editor != null) {
             try {
                 editor.loadLogEntries();
                 editor.getFullLogPanel().loadFullLog();
             } catch (Exception ex) {
-                DialogHelper.showError(editor, "Restore Warning", "Backup restored, but the views could not be refreshed.");
+                DialogHelper.showError(editor, "Import Warning", "Backup imported, but the views could not be refreshed.");
             }
         }
+    }
+
+    private BackupDuplicateResolution selectDuplicateResolution(BackupImportPreview preview) {
+        if (preview.duplicates().isEmpty()) {
+            Object[] options = {"Import", "Cancel"};
+            int choice = DialogHelper.showOptions(
+                editor,
+                "Import Backup",
+                "No duplicate timestamps were detected.",
+                preview.newEntryCount() + " new entries will be added.",
+                JOptionPane.QUESTION_MESSAGE,
+                options,
+                options[0]
+            );
+            return choice == 0 ? BackupDuplicateResolution.MERGE : null;
+        }
+
+        return BackupImportPreviewDialog.show(editor, preview);
+    }
+
+    static String buildDuplicatePreview(BackupImportPreview preview) {
+        StringBuilder details = new StringBuilder();
+        details.append("<b>New entries:</b> ").append(preview.newEntryCount())
+            .append("<br><b>Duplicate preview:</b><br>");
+        int shown = Math.min(preview.duplicates().size(), 10);
+        for (int i = 0; i < shown; i++) {
+            BackupImportPreview.Duplicate duplicate = preview.duplicates().get(i);
+            details.append("<br><b>").append(escapeHtml(duplicate.timestamp())).append("</b>")
+                .append("<br>Current: ").append(escapeHtml(duplicate.currentContent()))
+                .append("<br>Backup: ").append(escapeHtml(duplicate.backupContent())).append("<br>");
+        }
+        if (preview.duplicates().size() > shown) {
+            details.append("<br>...and ").append(preview.duplicates().size() - shown)
+                .append(" more duplicate timestamps.");
+        }
+        details.append("<br><br><b>Overwrite</b> replaces current entries at these timestamps.")
+            .append("<br><b>Merge</b> keeps both current and backup entries.");
+        return details.toString();
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;");
     }
 
     private void saveSettings() {

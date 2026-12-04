@@ -1,6 +1,7 @@
 package gui;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -9,6 +10,8 @@ import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+
+import filehandling.BackupImportPreview;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -112,5 +115,27 @@ class SettingsPanelTest {
                 throw new AssertionError(e);
             }
         });
+    }
+
+    @Test
+    void duplicatePreviewShowsBothVersionsAndEscapesNoteContent() {
+        BackupImportPreview preview = new BackupImportPreview(
+            2,
+            1,
+            List.of(new BackupImportPreview.Duplicate(
+                "09:00 2026-12-01",
+                "Current <private>",
+                "Backup & replacement"
+            ))
+        );
+
+        String details = SettingsPanel.buildDuplicatePreview(preview);
+
+        assertTrue(details.contains("09:00 2026-12-01"));
+        assertTrue(details.contains("Current &lt;private&gt;"));
+        assertTrue(details.contains("Backup &amp; replacement"));
+        assertTrue(details.contains("Overwrite"));
+        assertTrue(details.contains("Merge"));
+        assertFalse(details.contains("Current <private>"));
     }
 }
