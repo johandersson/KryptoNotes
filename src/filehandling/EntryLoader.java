@@ -47,6 +47,7 @@ public class EntryLoader {
     // Performance caches - invalidated when file changes
     private final Map<String, String> entryContentCache = new java.util.concurrent.ConcurrentHashMap<>();
     private long entryContentCacheExpiresAt;
+    private boolean entryContentCacheComplete;
     private List<String> timestampListCache;
     private final Map<String, Integer> duplicateCountCache = new HashMap<>();
     private long cacheLastModified;
@@ -138,6 +139,7 @@ public class EntryLoader {
         }
         entryContentCache.clear();
         entryContentCacheExpiresAt = 0L;
+        entryContentCacheComplete = false;
         
         timestampListCache = null;
         
@@ -168,6 +170,7 @@ public class EntryLoader {
         if (!entryContentCache.isEmpty() && System.currentTimeMillis() >= entryContentCacheExpiresAt) {
             entryContentCache.clear();
             entryContentCacheExpiresAt = 0L;
+            entryContentCacheComplete = false;
         }
     }
     
@@ -286,6 +289,7 @@ public class EntryLoader {
             // Do not eagerly cache decrypted entry content during list loading.
             entryContentCache.clear();
             entryContentCacheExpiresAt = 0L;
+            entryContentCacheComplete = false;
             List<String> timestamps = new ArrayList<>();
             
             // Track occurrence counts for display suffixes
@@ -349,12 +353,12 @@ public class EntryLoader {
             String errorMsg;
             if (e instanceof java.time.format.DateTimeParseException) {
                 // Style the date parsing error
-                errorMsg = "<html><b>⚠️ Timestamp Parsing Error</b><br><br>" +
+                errorMsg = "<html><b>Timestamp Parsing Error</b><br><br>" +
                                "LogHog couldn't understand the timestamp format in your file.<br><br>" +
                                "<b>Solution:</b> Ensure timestamps follow the format <code>HH:mm yyyy-MM-dd</code> (e.g., 14:30 2025-12-16).<br>" +
                                "You can reformat the file or use LogHog's export feature for compatibility.</html>";
             } else {
-                errorMsg = "<html><b>❌ Loading Error</b><br><br>Unable to load log timestamps. Please check the file format.</html>";
+                errorMsg = "<html><b>Loading Error</b><br><br>Unable to load log timestamps. Please check the file format.</html>";
             }
             logFileHandler.showErrorDialog(errorMsg);
             // Do not throw, continue with empty list
@@ -392,7 +396,7 @@ public class EntryLoader {
             });
         } catch (Exception e) {
             // Security: Don't expose internal error details
-            logFileHandler.showErrorDialog("<html><b>🔍 Filter Failed</b><br><br>Unable to load filtered log entries.<br><br><i>Tip: Check the log file format and try reloading.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Filter Failed</b><br><br>Unable to load filtered log entries.<br><br><i>Tip: Check the log file format and try reloading.</i></html>");
         }
     }
 
@@ -473,7 +477,7 @@ public class EntryLoader {
             });
         } catch (Exception e) {
             // Security: Don't expose internal error details
-            logFileHandler.showErrorDialog("<html><b>🔍 Filter Failed</b><br><br>Unable to load filtered log entries.<br><br><i>Tip: Check the log file format and try reloading.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Filter Failed</b><br><br>Unable to load filtered log entries.<br><br><i>Tip: Check the log file format and try reloading.</i></html>");
         }
     }
 
@@ -556,9 +560,24 @@ public class EntryLoader {
         return filtered;
     }
 
+    public String findLinkedTimestamp(String timestamp) throws Exception {
+        LocalDateTime target = utils.DateHandler.parseTimestampStrict(
+            utils.LogEntryLink.normalize(timestamp));
+        if (!isCacheValid() || parsedEntriesCache == null) {
+            parseParsedEntriesCache();
+        }
+        for (ParsedEntry entry : parsedEntriesCache) {
+            if (target.equals(entry.dateTime)) {
+                return entry.timestamp.replaceAll(" \\(\\d+\\)$", "");
+            }
+        }
+        return null;
+    }
+
     public String loadEntry(String timeStamp) {
         final long token = generation();
-        if (!Files.exists(logFileHandler.getFilePath())) return "";
+        if (timeStamp == null || timeStamp.isBlank()
+                || !Files.exists(logFileHandler.getFilePath())) return "";
 
         try {
             expireEntryContentCacheIfNeeded();
@@ -586,74 +605,94 @@ public class EntryLoader {
                 }
             }
             
-            // Cache miss - fall back to full parse (rare, only on first load or cache invalidation)
-            List<String> lines = logFileHandler.getLines();
-
-            // Single pass cleanup
-            lines = lines.stream()
-                .map(LogFileHandler::removeSecureMarker)
-                .collect(Collectors.toList());
-            
-            // Parse all entries
-            var allEntries = LogParser.parseAllEntries(lines);
-
-            // Rebuild cache with occurrence-indexed display keys so that duplicate
-            // timestamps (e.g. "14:30 2025-01-15", "14:30 2025-01-15 (1)", …) each
-            // map to their own content, matching exactly what the list model shows.
-            Map<String, String> loadedContents = new HashMap<>();
-            Map<String, Integer> occCount = new HashMap<>();
-            for (List<String> entry : allEntries) {
-                if (entry.isEmpty()) continue;
-                // Strip any existing suffix to get the canonical raw timestamp
-                String rawTs = entry.get(0).trim().replaceAll(" \\(\\d+\\)$", "");
-                if (!LogParser.isTimestampLine(rawTs)) continue;
-                // Assign display key: first occurrence has no suffix, subsequent ones get (1), (2), …
-                int occ = occCount.getOrDefault(rawTs, 0);
-                occCount.put(rawTs, occ + 1);
-                @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
-                String displayTs = occ > 0 ? rawTs + " (" + occ + ")" : rawTs;
-                @SuppressWarnings("PMD.AvoidInstantiatingObjectsInLoops")
-                StringBuilder content = new StringBuilder();
-                for (int i = 1; i < entry.size(); i++) {
-                    content.append(entry.get(i)).append('\n');
-                }
-                loadedContents.put(displayTs, content.toString().trim());
-            }
+            String result = findEntryContent(logFileHandler.getLines(), timeStamp.trim());
             synchronized (cacheLock) {
                 if (!current(token)) return "";
-                entryContentCache.clear();
-                entryContentCache.putAll(loadedContents);
+                entryContentCache.put(timeStamp.trim(), result);
                 entryContentCacheExpiresAt = System.currentTimeMillis() + ENTRY_CONTENT_CACHE_TTL_MS;
                 updateCacheTimestamp();
             }
-            
-            // Now try cache again
-            String result = entryContentCache.get(timeStamp.trim());
-            if (result != null) {
-                return result;
-            }
-            
-            // Try without suffix, but only when the caller's timestamp had no suffix of its own
-            // (see comment above for why matching by base timestamp must not apply otherwise).
-            String trimmedTimeStampRetry = timeStamp.trim();
-            String baseTsParamRetry = trimmedTimeStampRetry.replaceAll(" \\([0-9]+\\)$", "");
-            if (baseTsParamRetry.equals(trimmedTimeStampRetry)) {
-                for (Map.Entry<String, String> entry : entryContentCache.entrySet()) {
-                    String entryTs = entry.getKey();
-                    String baseTsEntry = entryTs.replaceAll(" \\([0-9]+\\)$", "");
-                    if (baseTsEntry.equals(baseTsParamRetry)) {
-                        return entry.getValue();
-                    }
-                }
-            }
-
-            return "";
+            return result;
         } catch (Exception e) {
             if (!current(token)) return "";
             // Security: Don't expose internal error details
-            logFileHandler.showErrorDialog("<html><b>👁️ Display Failed</b><br><br>Unable to display the log entry.<br><br><i>Tip: The entry may be corrupted or the file may be locked.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Display Failed</b><br><br>Unable to display the log entry.<br><br><i>Tip: The entry may be corrupted or the file may be locked.</i></html>");
         }
         return "";
+    }
+
+    private static String findEntryContent(List<String> lines, String displayTimestamp) {
+        String targetTimestamp = displayTimestamp.replaceAll(" \\([0-9]+\\)$", "");
+        int targetOccurrence = duplicateOccurrence(displayTimestamp);
+        int occurrence = 0;
+        boolean entryStarted = false;
+        boolean previousLineBlank = false;
+        boolean collecting = false;
+        StringBuilder content = new StringBuilder();
+
+        for (String storedLine : lines) {
+            String line = LogFileHandler.removeSecureMarker(storedLine);
+            String trimmed = line.trim();
+            if (".LOG".equalsIgnoreCase(trimmed)) continue;
+
+            boolean boundary = LogParser.isTimestampLine(trimmed)
+                && (!entryStarted || previousLineBlank);
+            if (boundary) {
+                if (collecting) return content.toString().trim();
+                entryStarted = true;
+                previousLineBlank = false;
+                String rawTimestamp = trimmed.replaceAll(" \\(\\d+\\)$", "");
+                if (rawTimestamp.equals(targetTimestamp)) {
+                    collecting = occurrence == targetOccurrence;
+                    occurrence++;
+                } else {
+                    collecting = false;
+                }
+                continue;
+            }
+
+            if (collecting) content.append(line).append('\n');
+            if (entryStarted) previousLineBlank = trimmed.isEmpty();
+        }
+        return collecting ? content.toString().trim() : "";
+    }
+
+    private static int duplicateOccurrence(String displayTimestamp) {
+        java.util.regex.Matcher suffix = java.util.regex.Pattern
+            .compile(" \\(([0-9]+)\\)$").matcher(displayTimestamp);
+        return suffix.find() ? Integer.parseInt(suffix.group(1)) : 0;
+    }
+
+    private void rebuildEntryContentCache() throws Exception {
+        final long token = generation();
+        List<String> lines = logFileHandler.getLines().stream()
+            .map(LogFileHandler::removeSecureMarker)
+            .collect(Collectors.toList());
+        List<List<String>> allEntries = LogParser.parseAllEntries(lines);
+        Map<String, String> loadedContents = new HashMap<>();
+        Map<String, Integer> occurrenceCounts = new HashMap<>();
+        for (List<String> entry : allEntries) {
+            if (entry.isEmpty()) continue;
+            String rawTimestamp = entry.get(0).trim().replaceAll(" \\(\\d+\\)$", "");
+            if (!LogParser.isTimestampLine(rawTimestamp)) continue;
+            int occurrence = occurrenceCounts.getOrDefault(rawTimestamp, 0);
+            occurrenceCounts.put(rawTimestamp, occurrence + 1);
+            String displayTimestamp = occurrence > 0
+                ? rawTimestamp + " (" + occurrence + ")" : rawTimestamp;
+            StringBuilder content = new StringBuilder();
+            for (int i = 1; i < entry.size(); i++) {
+                content.append(entry.get(i)).append('\n');
+            }
+            loadedContents.put(displayTimestamp, content.toString().trim());
+        }
+        synchronized (cacheLock) {
+            if (!current(token)) return;
+            entryContentCache.clear();
+            entryContentCache.putAll(loadedContents);
+            entryContentCacheExpiresAt = System.currentTimeMillis() + ENTRY_CONTENT_CACHE_TTL_MS;
+            entryContentCacheComplete = true;
+            updateCacheTimestamp();
+        }
     }
 
     /**
@@ -687,12 +726,8 @@ public class EntryLoader {
         
         // Also ensure content cache is populated for text search
         if (searchOptions != null && !searchOptions.isEmpty()) {
-            if (!isCacheValid() || entryContentCache.isEmpty()) {
-                // Force content cache population by loading any entry
-                // This triggers full cache rebuild
-                if (!parsedEntriesCache.isEmpty()) {
-                    loadEntry(parsedEntriesCache.get(0).timestamp);
-                }
+            if (!isCacheValid() || !entryContentCacheComplete) {
+                rebuildEntryContentCache();
             }
         }
         
@@ -761,7 +796,7 @@ public class EntryLoader {
             }
         } catch (Exception e) {
             // Security: Don't expose internal error details
-            logFileHandler.showErrorDialog("<html><b>🕒 Recent Entries Failed</b><br><br>Unable to load recent log entries.<br><br><i>Tip: Check the log file and ensure it contains valid timestamps.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Recent Entries Failed</b><br><br>Unable to load recent log entries.<br><br><i>Tip: Check the log file and ensure it contains valid timestamps.</i></html>");
         }
         return recentEntries;
     }

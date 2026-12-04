@@ -94,7 +94,7 @@ public class EncryptionHandler {
                 try {
                     if (saveSettingsCallback != null) saveSettingsCallback.run();
                 } catch (Exception ex) {
-                    logFileHandler.showErrorDialog("<html><b>💾 Settings Save Failed</b><br><br>Unable to persist secure settings after log file creation.</html>");
+                    logFileHandler.showErrorDialog("<html><b>Settings Save Failed</b><br><br>Unable to persist secure settings after log file creation.</html>");
                 }
                 DialogHelper.showWarning(parentFrame,
                     "Encrypted-Only Policy",
@@ -113,7 +113,7 @@ public class EncryptionHandler {
             try {
                 if (saveSettingsCallback != null) saveSettingsCallback.run();
             } catch (Exception ex) {
-                logFileHandler.showErrorDialog("<html><b>💾 Settings Save Failed</b><br><br>Unable to persist secure settings after detecting a non-encrypted log file.</html>");
+                logFileHandler.showErrorDialog("<html><b>Settings Save Failed</b><br><br>Unable to persist secure settings after detecting a non-encrypted log file.</html>");
             }
             DialogHelper.showError(parentFrame,
                 "Encrypted File Required",
@@ -236,7 +236,7 @@ public class EncryptionHandler {
                         try {
                             if (saveSettingsCallback != null) saveSettingsCallback.run();
                         } catch (Exception e) {
-                            logFileHandler.showErrorDialog("<html><b>💾 Settings Save Failed</b><br><br>Recovered encryption metadata could not be saved.<br><br>Your log is unlocked, but please check settings file permissions.</html>");
+                            logFileHandler.showErrorDialog("<html><b>Settings Save Failed</b><br><br>Recovered encryption metadata could not be saved.<br><br>Your log is unlocked, but please check settings file permissions.</html>");
                         }
                     }
                     success = true;
@@ -264,7 +264,7 @@ public class EncryptionHandler {
                 
                 if (isAuthError) {
                     int remaining = attempts.getRemainingAttempts();
-                    DialogHelper.showError(parentFrame, "Authentication Failed", "🔒 Authentication Failed",
+                    DialogHelper.showError(parentFrame, "Authentication Failed", "Authentication Failed",
                         "The password you entered appears to be incorrect, or the encrypted file has an unexpected format.<br><br>" +
                         "You have <b>" + remaining + "</b> attempt" + (remaining == 1 ? "" : "s") + " remaining in this session.<br><br>Tip: Double-check your password or password manager.");
                     // WindowShakeAnimation.shake(parentFrame);
@@ -289,7 +289,7 @@ public class EncryptionHandler {
                     }
                 } else {
                     // For non-authentication errors, show error and exit/return
-                    logFileHandler.showErrorDialog("<html><b>📁 Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>");
+                    logFileHandler.showErrorDialog("<html><b>Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>");
                     return false; // Don't retry on non-authentication errors
                 }
             } finally {

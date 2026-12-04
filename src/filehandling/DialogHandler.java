@@ -60,7 +60,7 @@ public class DialogHandler {
         if (message != null && message.contains("<b>") && message.contains("</b>")) {
             int start = message.indexOf("<b>") + 3;
             int end = message.indexOf("</b>");
-            computedTitle = message.substring(start, end).replace("💾 ", "").replace("🔄 ", "");
+            computedTitle = message.substring(start, end);
             computedDetails = message.substring(end + 4).replace("<html>", "").replace("</html>", "").replace("<br><br>", "<br>").trim();
         } else {
             computedTitle = "Error";
@@ -351,7 +351,7 @@ public class DialogHandler {
      */
     public static void showLimitExceeded(String shortTitle, String longMessage) {
         String message = String.format(
-            "<html><b>⚠️ %s</b><br><br>%s<br><br>Suggested actions:<br>• Use the Log List view with filters to find older entries<br>• Archive or rollover large log files (monthly/yearly)<br>• Increase limits in advanced settings if you know what you're doing</html>",
+            "<html><b>%s</b><br><br>%s<br><br>Suggested actions:<br>• Use the Log List view with filters to find older entries<br>• Archive or rollover large log files (monthly/yearly)<br>• Increase limits in advanced settings if you know what you're doing</html>",
             shortTitle,
             longMessage
         );

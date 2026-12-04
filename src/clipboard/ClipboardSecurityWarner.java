@@ -33,7 +33,7 @@ public class ClipboardSecurityWarner {
     // Educational content about clipboard risks
     private static String getClipboardRisksEducation() {
         return "<html><body style='width: 400px; font-family: Segoe UI, sans-serif; font-size: 9px;'>" +
-        "<h3 style='color: #d32f2f; margin-top: 0;'>⚠️ Clipboard Security Risks</h3>" +
+        "<h3 style='color: #d32f2f; margin-top: 0;'>Clipboard Security Risks</h3>" +
         "<p><b>Clipboard contents remain accessible until overwritten or system restart.</b></p>" +
         "<ul style='margin-left: 20px;'>" +
         "<li><b>Malware Access:</b> Other applications can read clipboard contents</li>" +
@@ -47,7 +47,7 @@ public class ClipboardSecurityWarner {
 
     private static final String ENCRYPTED_FILE_WARNING =
         "<html><body style='width: 400px; font-family: Segoe UI, sans-serif; font-size: 9px;'>" +
-        "<h3 style='color: #f57c00; margin-top: 0;'>🔓 Encrypted File Warning</h3>" +
+        "<h3 style='color: #f57c00; margin-top: 0;'>Encrypted File Warning</h3>" +
         "<p>This log file is encrypted. The copied text will be <b>unencrypted</b> in the clipboard.</p>" +
         "<p><b>This means sensitive information will be temporarily accessible in plain text!</b></p>" +
         getClipboardRisksEducation().replace("<h3", "<h4").replace("</h3>", "</h4>") +
@@ -85,7 +85,7 @@ public class ClipboardSecurityWarner {
     public static void showSecureContentWarning(Component parent) {
         String message =
             "<html><body style='width: 350px; font-family: Segoe UI, sans-serif; font-size: 9px;'>" +
-            "<h3 style='color: #1976d2; margin-top: 0;'>🔒 Secure Clipboard Active</h3>" +
+            "<h3 style='color: #1976d2; margin-top: 0;'>Secure Clipboard Active</h3>" +
             "<p>Clipboard contains KryptoNotes content that will auto-clear for security.</p>" +
             "<p><b>Content will be automatically cleared in " +
             SecureClipboardManager.getTimeoutSeconds() + " seconds.</b></p>" +
@@ -138,7 +138,7 @@ public class ClipboardSecurityWarner {
 
         String tip =
             "<html><body style='width: 300px; font-family: Segoe UI, sans-serif; font-size: 9px;'>" +
-            "<h4 style='color: #1976d2; margin-top: 0;'>💡 Security Tip</h4>" +
+            "<h4 style='color: #1976d2; margin-top: 0;'>Security Tip</h4>" +
             "<p>Copied content will auto-clear from clipboard in " +
             SecureClipboardManager.getTimeoutSeconds() + " seconds for your security.</p>" +
             "</body></html>";

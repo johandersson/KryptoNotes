@@ -753,7 +753,7 @@ public final class FullLogPanel extends LogPanel {
             } catch (Exception ex) {
                 SwingUtilities.invokeLater(() -> {
                     if (editor.isSessionCurrent(session)) logFileHandler.showErrorDialog(
-                        "<html><b>🔄 Load Failed</b><br><br>Unable to load log entries.</html>");
+                        "<html><b>Load Failed</b><br><br>Unable to load log entries.</html>");
                 });
             } finally {
                 SwingUtilities.invokeLater(() -> {

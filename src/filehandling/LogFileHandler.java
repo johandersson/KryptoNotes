@@ -156,7 +156,7 @@ public class LogFileHandler implements LogFileOperations {
             writeDebug(new StringBuilder("saveText: success (ts=").append(uniqueTimeStamp).append(')').toString());
         } catch (java.nio.file.AccessDeniedException e) {
             writeDebug(new StringBuilder("saveText: access denied - ").append(e.getMessage()).toString());
-            showErrorDialog("<html><b>💾 Save Failed - Access Denied</b><br><br>" +
+            showErrorDialog("<html><b>Save Failed - Access Denied</b><br><br>" +
                 "The log file is <b>read-only</b> or you don't have write permissions.<br><br>" +
                 "<b>Solutions:</b><br>" +
                 "• Right-click the file → Properties → Uncheck 'Read-only'<br>" +
@@ -178,22 +178,22 @@ public class LogFileHandler implements LogFileOperations {
                     writeDebug("saveText: success after recreate (ts=" + uniqueTimeStamp + ")");
                 } catch (Exception ex) {
                     // Security: Don't expose internal error details
-                    showErrorDialog("<html><b>💾 Save Failed</b><br><br>Unable to save log entry. Please check file permissions.</html>");
+                    showErrorDialog("<html><b>Save Failed</b><br><br>Unable to save log entry. Please check file permissions.</html>");
                 }
             }
         } catch (java.io.IOException e) {
             String errorMsg;
             if (e.getMessage() != null && e.getMessage().contains("being used by another process")) {
-                errorMsg = "<html><b>💾 Save Failed - I/O Error</b><br><br>The file is <b>locked by another program</b>.<br><br><b>Solutions:</b><br>• Close any programs that might be using the file<br>• Check if the file is open in a text editor<br>• Restart the application if issue persists</html>";
+                errorMsg = "<html><b>Save Failed - I/O Error</b><br><br>The file is <b>locked by another program</b>.<br><br><b>Solutions:</b><br>• Close any programs that might be using the file<br>• Check if the file is open in a text editor<br>• Restart the application if issue persists</html>";
             } else {
                 // Security: Don't expose internal error details
-                errorMsg = "<html><b>💾 Save Failed - I/O Error</b><br><br>Unable to write to the log file.<br><br><i>Tip: Ensure the file is not read-only or in use by another program.</i></html>";
+                errorMsg = "<html><b>Save Failed - I/O Error</b><br><br>Unable to write to the log file.<br><br><i>Tip: Ensure the file is not read-only or in use by another program.</i></html>";
             }
             writeDebug(new StringBuilder("saveText: io error - ").append(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()).toString());
             showErrorDialogWithRecovery(errorMsg, "Save Error");
         } catch (Exception e) {
             writeDebug(new StringBuilder("saveText: unknown error - ").append(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()).toString());
-            showErrorDialog("<html><b>💾 Save Failed</b><br><br>Unable to save your log entry.<br>Please check your input and try again.<br><br><i>Tip: Ensure the file is not read-only or in use by another program.</i></html>");
+            showErrorDialog("<html><b>Save Failed</b><br><br>Unable to save your log entry.<br>Please check your input and try again.<br><br><i>Tip: Ensure the file is not read-only or in use by another program.</i></html>");
         }
     }
 
@@ -261,7 +261,7 @@ public class LogFileHandler implements LogFileOperations {
             lines = new ArrayList<>(getLines());
 
             if (!containsTimestampOccurrence(lines, rawTs, occurrence)) {
-                showErrorDialog("<html><b>✏️ Update Failed</b><br><br>Unable to locate the selected log entry.<br>Please reload and try again.</html>");
+                showErrorDialog("<html><b>Update Failed</b><br><br>Unable to locate the selected log entry.<br>Please reload and try again.</html>");
                 return;
             }
             
@@ -284,7 +284,7 @@ public class LogFileHandler implements LogFileOperations {
             
             // Note: Actual write happens in flushPendingWrites() called by UI or on explicit flush
         } catch (Exception e) {
-            showErrorDialog("<html><b>✏️ Update Failed</b><br><br>Unable to update the log entry.<br>Please try again.<br><br><i>Tip: Ensure the entry exists and the file is writable.</i></html>");
+            showErrorDialog("<html><b>Update Failed</b><br><br>Unable to update the log entry.<br>Please try again.<br><br><i>Tip: Ensure the entry exists and the file is writable.</i></html>");
         }
     }
 
@@ -371,7 +371,7 @@ public class LogFileHandler implements LogFileOperations {
             notifyCacheInvalidationListeners();
         } catch (Exception e) {
             // Security: Don't expose internal error details
-            showErrorDialog("<html><b>💾 Write Failed</b><br><br>Unable to save changes to disk.<br>Please check file permissions and disk space.</html>");
+            showErrorDialog("<html><b>Write Failed</b><br><br>Unable to save changes to disk.<br>Please check file permissions and disk space.</html>");
         } finally {
             mutationLock.unlock();
         }
@@ -461,7 +461,7 @@ public class LogFileHandler implements LogFileOperations {
                 }
             }
         } catch (Exception e) {
-            showErrorDialog("<html><b>⏰ Timestamp Change Failed</b><br><br>Unable to change the timestamp.<br>Please try again.<br><br><i>Tip: Ensure the new timestamp is unique and valid.</i></html>");
+            showErrorDialog("<html><b>Timestamp Change Failed</b><br><br>Unable to change the timestamp.<br>Please try again.<br><br><i>Tip: Ensure the new timestamp is unique and valid.</i></html>");
         } finally {
             mutationLock.unlock();
         }
@@ -538,7 +538,7 @@ public class LogFileHandler implements LogFileOperations {
                 renumberDuplicateTimestampSuffixes(listModel);
             }
         } catch (Exception e) {
-            showErrorDialog("<html><b>🗑️ Delete Failed</b><br><br>Unable to delete the log entries.<br>Please try again.<br><br><i>Tip: Ensure the entries exist and the file is not locked.</i></html>");
+            showErrorDialog("<html><b>Delete Failed</b><br><br>Unable to delete the log entries.<br>Please try again.<br><br><i>Tip: Ensure the entries exist and the file is not locked.</i></html>");
         }
     }
 
@@ -588,7 +588,7 @@ public class LogFileHandler implements LogFileOperations {
                 .filter(line -> line.startsWith(timeStamp))
                 .count();
         } catch (Exception e) {
-            showErrorDialog("<html><b>🔍 Duplicate Check Failed</b><br><br>Unable to check for duplicate timestamps.<br>Proceeding with save.<br><br><i>Tip: This may result in duplicate entries.</i></html>");
+            showErrorDialog("<html><b>Duplicate Check Failed</b><br><br>Unable to check for duplicate timestamps.<br>Proceeding with save.<br><br><i>Tip: This may result in duplicate entries.</i></html>");
             return 0;
         }
     }
@@ -744,6 +744,10 @@ public class LogFileHandler implements LogFileOperations {
             return new ArrayList<>();
         }
         return LogParser.parseAllEntries(getLines());
+    }
+
+    public String findLinkedTimestamp(String timestamp) throws Exception {
+        return entryLoader.findLinkedTimestamp(timestamp);
     }
 
     public void enableEncryption() throws Exception {
@@ -947,7 +951,7 @@ public class LogFileHandler implements LogFileOperations {
         if (selectedItem != null && !selectedItem.isBlank()) {
             deleteLogEntry(selectedItem, listModel);
         } else {
-            showErrorDialog("<html><b>⚠️ No Selection</b><br><br>Please select a log entry to delete.<br><br><i>Tip: Click on an entry in the list to select it.</i></html>");
+            showErrorDialog("<html><b>No Selection</b><br><br>Please select a log entry to delete.<br><br><i>Tip: Click on an entry in the list to select it.</i></html>");
         }
     }
 

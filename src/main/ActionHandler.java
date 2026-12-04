@@ -218,7 +218,7 @@ public class ActionHandler {
         logFileHandler.flushPendingWritesAsync(() -> {
             if (!editor.isSessionCurrent(session)) return;
             if (logFileHandler.hasPendingWrites()) {
-                logFileHandler.showErrorDialog("<html><b>💾 Save Failed</b><br><br>Changes are still pending and were not written to disk.<br>Please check file access/permissions and try again.</html>");
+                logFileHandler.showErrorDialog("<html><b>Save Failed</b><br><br>Changes are still pending and were not written to disk.<br>Please check file access/permissions and try again.</html>");
                 return;
             }
             // Do NOT reload the entire entry list (this would reset filters).

@@ -70,7 +70,7 @@ public class AsyncSaver {
                     if (cache.isSecurityCurrent(session)) cache.invalidateEntryCache();
                 } catch (Exception e) {
                     completeIfCurrent(session, () -> {
-                        filehandling.DialogHandler.showErrorDialog("<html><b>💾 Save Failed</b><br><br>Unable to save your log entry.</html>");
+                        filehandling.DialogHandler.showErrorDialog("<html><b>Save Failed</b><br><br>Unable to save your log entry.</html>");
                     });
                 }
 
@@ -151,7 +151,7 @@ public class AsyncSaver {
                 }
                 if (cache.isSecurityCurrent(session)) cache.clearPendingWrites();
             } catch (Exception e) {
-                completeIfCurrent(session, () -> filehandling.DialogHandler.showErrorDialog("<html><b>💾 Write Failed</b><br><br>Unable to save changes to disk.</html>"));
+                completeIfCurrent(session, () -> filehandling.DialogHandler.showErrorDialog("<html><b>Write Failed</b><br><br>Unable to save changes to disk.</html>"));
             } finally {
                 mutationLock.unlock();
                 progress.close();

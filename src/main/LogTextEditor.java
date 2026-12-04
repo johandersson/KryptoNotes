@@ -322,7 +322,7 @@ public final class LogTextEditor extends JFrame {
     public boolean hasLogEntry(String timestamp) {
         if (isLocked()) return false;
         try {
-            return utils.LogEntryLink.findTimestamp(timestamp, logFileHandler.getParsedEntries()) != null;
+            return logFileHandler.findLinkedTimestamp(timestamp) != null;
         } catch (Exception ex) {
             throw new IllegalStateException("Unable to check log entries", ex);
         }
@@ -346,7 +346,7 @@ public final class LogTextEditor extends JFrame {
         new javax.swing.SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
-                return utils.LogEntryLink.findTimestamp(timestamp, logFileHandler.getParsedEntries());
+                return logFileHandler.findLinkedTimestamp(timestamp);
             }
 
             @Override
@@ -471,7 +471,7 @@ public final class LogTextEditor extends JFrame {
                     SystemTrayMenu.updateRecentLogsMenu();
                 } catch (Exception ex) {
                     // Security: Don't expose exception details (Guideline 2-1)
-                    logFileHandler.showErrorDialog("<html><b>🔄 Reload Failed</b><br><br>Unable to reload log data.<br><br><i>Tip: Check the log file and try again.</i></html>");
+                    logFileHandler.showErrorDialog("<html><b>Reload Failed</b><br><br>Unable to reload log data.<br><br><i>Tip: Check the log file and try again.</i></html>");
                 }
             }
         });
@@ -670,12 +670,12 @@ public final class LogTextEditor extends JFrame {
                     showStartupWindow();
                 } catch (Exception e) {
                     utils.Log.error("Startup failed while loading full log data (existing settings path)", e);
-                    showStartupWindowWithError("<html><b>📂 Load Failed</b><br><br>Unable to load full log data.<br><br><i>Tip: The file may be missing or corrupted.</i></html>");
+                    showStartupWindowWithError("<html><b>Load Failed</b><br><br>Unable to load full log data.<br><br><i>Tip: The file may be missing or corrupted.</i></html>");
                 }
             } catch (Exception e) {
                 // Security: Don't expose exception details (Guideline 2-1)
                 utils.Log.error("Startup failed while loading settings", e);
-                showStartupWindowWithError("<html><b>⚙️ Settings Load Failed</b><br><br>Unable to load application settings.<br><br><i>Tip: Settings will use defaults.</i></html>");
+                showStartupWindowWithError("<html><b>Settings Load Failed</b><br><br>Unable to load application settings.<br><br><i>Tip: Settings will use defaults.</i></html>");
             }
         } else {
             settings.setProperty("encrypted", "true");
@@ -704,7 +704,7 @@ public final class LogTextEditor extends JFrame {
                     showStartupWindow();
                 } catch (Exception e) {
                     utils.Log.error("Startup failed while loading log data (no settings path)", e);
-                    showStartupWindowWithError("<html><b>📂 Load Failed</b><br><br>Unable to load log data.<br><br><i>Tip: The file may be missing or corrupted.</i></html>");
+                    showStartupWindowWithError("<html><b>Load Failed</b><br><br>Unable to load log data.<br><br><i>Tip: The file may be missing or corrupted.</i></html>");
                 } finally {
                     try { progressDialog.close(); } catch (Exception ignore) {}
                 }
@@ -728,11 +728,11 @@ public final class LogTextEditor extends JFrame {
             settings.store(fos, "LogHog settings");
             SecurityFilePolicy.ensureOwnerOnlyPermissions(settingsPath);
             if (SecurityFilePolicy.persistPermissionWarningFlagIfNeeded(settings, settingsPath)) {
-                logFileHandler.showErrorDialog("<html><b>⚠️ Security Notice</b><br><br>Strict owner-only file permission verification is unavailable on this platform.<br><br><i>Tip: Ensure your OS account and disk are protected.</i></html>");
+                logFileHandler.showErrorDialog("<html><b>Security Notice</b><br><br>Strict owner-only file permission verification is unavailable on this platform.<br><br><i>Tip: Ensure your OS account and disk are protected.</i></html>");
             }
         } catch (Exception e) {
             // Security: Don't expose exception details (Guideline 2-1)
-            logFileHandler.showErrorDialog("<html><b>💾 Settings Save Failed</b><br><br>Unable to save application settings.<br><br><i>Tip: Settings may not persist between sessions.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Settings Save Failed</b><br><br>Unable to save application settings.<br><br><i>Tip: Settings may not persist between sessions.</i></html>");
         }
     }
 
@@ -773,7 +773,7 @@ public final class LogTextEditor extends JFrame {
                 saveSettings();
             }
         } catch (Exception e) {
-            logFileHandler.showErrorDialog("<html><b>🔐 Encryption Setup Failed</b><br><br>Unable to initialize encrypted storage.<br><br><i>Tip: You can retry from Settings.</i></html>");
+            logFileHandler.showErrorDialog("<html><b>Encryption Setup Failed</b><br><br>Unable to initialize encrypted storage.<br><br><i>Tip: You can retry from Settings.</i></html>");
         }
     }
 

@@ -587,9 +587,7 @@ public final class LogListPanel extends JPanel {
                     }
                     
                     if (filtered != null && !filtered.isEmpty()) {
-                        for (String ts : filtered) {
-                            listModel.addElement(ts);
-                        }
+                        listModel.addAll(filtered);
                     }
 
                     // Re-highlight the selection on the entry currently shown in the
@@ -610,7 +608,7 @@ public final class LogListPanel extends JPanel {
                     if (cause instanceof IllegalStateException) {
                         DialogHandler.showLimitExceeded("File Too Large", "The log file exceeds configured limits and cannot be filtered.");
                     } else {
-                        logFileHandler.showErrorDialog("<html><b>🔍 Search Failed</b><br><br>Unable to search entries.<br><br><i>Tip: Check search query and try again.</i></html>");
+                        logFileHandler.showErrorDialog("<html><b>Search Failed</b><br><br>Unable to search entries.<br><br><i>Tip: Check search query and try again.</i></html>");
                     }
                     if (onComplete != null) SwingUtilities.invokeLater(() -> {
                         if (editor.isSessionCurrent(session) && filterRequests.isCurrent(request)) onComplete.run();
@@ -966,7 +964,7 @@ public final class LogListPanel extends JPanel {
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                 } catch (java.util.concurrent.ExecutionException ee) {
-                    logFileHandler.showErrorDialog("<html><b>👁️ Display Failed</b><br><br>Unable to display the log entry.</html>");
+                    logFileHandler.showErrorDialog("<html><b>Display Failed</b><br><br>Unable to display the log entry.</html>");
                 }
             }
         }.execute();

@@ -157,10 +157,10 @@ public final class DialogHelper {
     }
     
     /**
-     * Shows a success dialog (using information icon with checkmark).
+     * Shows a success dialog using the platform information icon.
      */
     public static void showSuccess(Component parent, String title, String message, String details) {
-        final String htmlFinal = buildHtml("✓ " + message, details);
+        final String htmlFinal = buildHtml(message, details);
         Runnable showDialog = () -> JOptionPane.showMessageDialog(parent, htmlFinal, title, JOptionPane.INFORMATION_MESSAGE);
         if (SwingUtilities.isEventDispatchThread()) {
             runDialogSafely(showDialog);

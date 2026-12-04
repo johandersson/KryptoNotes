@@ -57,6 +57,7 @@ class AlternateTimestampLinkTest {
             handler.loadLogEntries(model);
             SwingUtilities.invokeAndWait(() -> {});
             assertEquals(HEADERS.size(), model.size());
+            assertEquals(HEADERS.get(0), handler.findLinkedTimestamp("2022-12-19 13:23"));
             var filtered = handler.getEntryLoader().searchEntries(2022, 12, null);
             assertEquals(HEADERS.size(), filtered.size());
             for (String header : HEADERS) {
@@ -65,6 +66,10 @@ class AlternateTimestampLinkTest {
                 assertEquals(header, LogEntryLink.findTimestamp("13:23 2022-12-19",
                         List.of(List.of(header, handler.loadEntry(header)))), header);
             }
+            var search = new LogEntrySearcher.SearchOptions(
+                "Body for " + HEADERS.get(HEADERS.size() - 1), false, true);
+            assertEquals(List.of(HEADERS.get(HEADERS.size() - 1)),
+                handler.getEntryLoader().searchEntries(-1, -1, search));
             assertEquals(HEADERS.size(), handler.getParsedEntries().size());
         } finally {
             handler.clearSensitiveData();

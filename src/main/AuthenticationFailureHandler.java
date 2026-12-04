@@ -64,11 +64,11 @@ public final class AuthenticationFailureHandler {
             int remaining = AuthenticationAttemptPolicy.MAX_ATTEMPTS - attempts;
             try {
                 if (lo != null) {
-                    lo.withOverlayHidden(() -> { DialogHelper.showError(parentFrame, "Authentication Failed", "🔒 Authentication Failed",
+                    lo.withOverlayHidden(() -> { DialogHelper.showError(parentFrame, "Authentication Failed", "Authentication Failed",
                         "The password you entered appears to be incorrect, or the encrypted file has an unexpected format.<br><br>" +
                         "You have <b>" + remaining + "</b> attempt" + (remaining == 1 ? "" : "s") + " remaining in this session.<br><br>Tip: Double-check your password or password manager."); return null; });
                 } else {
-                    DialogHelper.showError(parentFrame, "Authentication Failed", "🔒 Authentication Failed",
+                    DialogHelper.showError(parentFrame, "Authentication Failed", "Authentication Failed",
                         "The password you entered appears to be incorrect, or the encrypted file has an unexpected format.<br><br>" +
                         "You have <b>" + remaining + "</b> attempt" + (remaining == 1 ? "" : "s") + " remaining in this session.<br><br>Tip: Double-check your password or password manager.");
                 }
@@ -112,9 +112,9 @@ public final class AuthenticationFailureHandler {
         // Non-authentication error: show file error and stop
         try {
             if (lo != null) {
-                lo.runWithOverlayHidden(() -> logFileHandler.showErrorDialog("<html><b>📁 Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>"));
+                lo.runWithOverlayHidden(() -> logFileHandler.showErrorDialog("<html><b>Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>"));
             } else {
-                logFileHandler.showErrorDialog("<html><b>📁 Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>");
+                logFileHandler.showErrorDialog("<html><b>Load Failed</b><br><br>Unable to load log entries due to a file error.<br><br><i>Technical details: " + e.getClass().getSimpleName() + "</i><br><br><i>Tip: The file may be corrupted. Try restoring from a backup.</i></html>");
             }
         } catch (Exception ignore) {}
 
