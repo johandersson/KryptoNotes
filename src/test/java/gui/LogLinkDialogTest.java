@@ -230,6 +230,27 @@ class LogLinkDialogTest {
     }
 
     @Test
+    void selectedResultHidesOnlyItsYellowSearchMark() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var entries = java.util.List.of(
+                    java.util.List.of("13:23 2022-12-19", "first narwhal"),
+                    java.util.List.of("14:23 2022-12-19", "second narwhal"));
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> entries, () -> {});
+            panel.searchField.setText("narwhal");
+            panel.resultsList.setSelectedIndex(0);
+
+            var renderer = panel.resultsList.getCellRenderer();
+            String selected = ((javax.swing.JLabel) renderer.getListCellRendererComponent(
+                    panel.resultsList, panel.resultsModel.get(0), 0, true, false)).getText();
+            String other = ((javax.swing.JLabel) renderer.getListCellRendererComponent(
+                    panel.resultsList, panel.resultsModel.get(1), 1, false, false)).getText();
+
+            assertFalse(selected.contains("background-color: #ffff00"));
+            assertTrue(other.contains("background-color: #ffff00"));
+        });
+    }
+
+    @Test
     void pickingSelectedEntryInsertsLinkAndCloses() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var target = new JTextArea();

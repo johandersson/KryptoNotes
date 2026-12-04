@@ -17,6 +17,9 @@ public final class LogLinkDialog extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int MAX_RESULTS = 50;
     private static final int PREVIEW_LENGTH = 80;
+    private static final String SEARCH_HIGHLIGHT_START =
+        "<span style='background-color: #ffff00;'>";
+    private static final String SEARCH_HIGHLIGHT_END = "</span>";
 
     final JTextField searchField = new JTextField(24);
     final DefaultListModel<String> resultsModel = new DefaultListModel<>();
@@ -61,6 +64,14 @@ public final class LogLinkDialog extends JPanel {
         resultsList.setFont(uiFont);
         resultsList.setFixedCellHeight(26);
         resultsList.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        var defaultRenderer = new DefaultListCellRenderer();
+        resultsList.setCellRenderer((list, value, index, selected, focused) ->
+            defaultRenderer.getListCellRendererComponent(
+                list,
+                selected ? removeSearchHighlight(value) : value,
+                index,
+                selected,
+                focused));
         var resultsScroll = new JScrollPane(resultsList);
         resultsScroll.setBorder(BorderFactory.createLineBorder(new java.awt.Color(0xB0B0B0)));
         resultsScroll.getViewport().setBackground(java.awt.Color.WHITE);
@@ -230,10 +241,14 @@ public final class LogLinkDialog extends JPanel {
     private static String highlightHtml(String text, int start, int length) {
         int end = Math.min(text.length(), start + length);
         return escapeHtml(text.substring(0, start))
-            + "<span style='background-color: #ffff00;'>"
+            + SEARCH_HIGHLIGHT_START
             + escapeHtml(text.substring(start, end))
-            + "</span>"
+            + SEARCH_HIGHLIGHT_END
             + escapeHtml(text.substring(end));
+    }
+
+    private static String removeSearchHighlight(String html) {
+        return html.replace(SEARCH_HIGHLIGHT_START, "").replace(SEARCH_HIGHLIGHT_END, "");
     }
 
     private static String escapeHtml(String text) {
