@@ -29,6 +29,8 @@ import java.util.stream.Collectors;
 import gui.HighlightableTextPane;
 import markdown.LinkHandler;
 import markdown.MarkdownRenderer;
+import javax.swing.SwingUtilities;
+import javax.swing.text.StyledDocument;
 
 /**
  * Handles loading and processing log files for display in the Full Log view.
@@ -50,6 +52,8 @@ public class FullLogFileLoader {
         this.logFileHandler = logFileHandler;
         this.textPane = textPane;
     }
+
+    public static record PreparedLogView(ParsedLogData parsedData, StyledDocument document) {}
 
     /**
      * Adds display suffixes (1), (2), etc. to duplicate timestamps in entries.
@@ -183,6 +187,37 @@ public class FullLogFileLoader {
     }
 
     /**
+     * Parses and renders a full log without touching Swing components.
+     * This method is intended to run on a background worker.
+     */
+    public PreparedLogView prepareLogView(
+            Path logPath, java.util.function.IntConsumer progress) throws Exception {
+        ParsedLogData parsedData = parseLogFile(logPath);
+        List<List<String>> entries = entriesForUiRender(parsedData);
+        StyledDocument document = MarkdownRenderer.buildDocumentFromEntries(entries, progress);
+        return new PreparedLogView(parsedData, document);
+    }
+
+    /**
+     * Installs a document prepared by {@link #prepareLogView(Path, java.util.function.IntConsumer)}.
+     * The parsed-data identity check prevents stale workers from republishing sensitive content.
+     */
+    public void installPreparedLogView(PreparedLogView prepared, boolean scrollToBottom) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("Prepared full-log views must be installed on the EDT");
+        }
+        if (prepared == null || prepared.parsedData() == null || prepared.document() == null) {
+            return;
+        }
+        synchronized (cacheLock) {
+            if (prepared.parsedData() != cachedParsedData) return;
+            textPane.setDocument(prepared.document());
+            textPane.setCaretPosition(scrollToBottom ? prepared.document().getLength() : 0);
+        }
+        LinkHandler.addLinkListeners(textPane);
+    }
+
+    /**
      * Renders pre-parsed entries to the text pane.
      * Must be called on the EDT.
      * @param data The parsed log data
@@ -196,31 +231,29 @@ public class FullLogFileLoader {
     }
 
     private void renderCurrentParsedData(ParsedLogData data, boolean scrollToBottom) {
-        // Respect a practical UI render cap to avoid blocking the EDT when many entries
-        List<List<String>> toRender = data.entriesToRender;
-        if (toRender != null && toRender.size() > ResourceLimits.MAX_ENTRIES_TO_RENDER_UI) {
-            // Create an informational top entry and render only the newest UI-limited subset
-            List<String> infoEntry = new ArrayList<>();
-            infoEntry.add("Showing " + ResourceLimits.MAX_ENTRIES_TO_RENDER_UI + " most recent entries (UI-limited) out of " + data.getTotalEntryCount() + " total");
-            infoEntry.add("Use the Log List view with filters to browse older entries.");
-
-            List<List<String>> uiSubset = new ArrayList<>();
-            int start = Math.max(0, toRender.size() - ResourceLimits.MAX_ENTRIES_TO_RENDER_UI);
-            uiSubset.addAll(toRender.subList(start, toRender.size()));
-            // Show informational note after the rendered entries so it appears at the bottom
-            uiSubset.add(infoEntry);
-            // Try to assemble document from per-entry cache when available to avoid
-            // repeated entry-level rendering. Falls back to full renderer when cache
-            // is unavailable.
-            if (!assembleDocumentFromPerEntryCache(data, uiSubset, scrollToBottom)) {
-                MarkdownRenderer.renderMarkdownFromEntries(textPane, uiSubset, scrollToBottom);
-            }
-        } else {
-            if (!assembleDocumentFromPerEntryCache(data, toRender, scrollToBottom)) {
-                MarkdownRenderer.renderMarkdownFromEntries(textPane, toRender, scrollToBottom);
-            }
+        List<List<String>> entries = entriesForUiRender(data);
+        if (!assembleDocumentFromPerEntryCache(data, entries, scrollToBottom)) {
+            MarkdownRenderer.renderMarkdownFromEntries(textPane, entries, scrollToBottom);
         }
         LinkHandler.addLinkListeners(textPane);
+    }
+
+    private List<List<String>> entriesForUiRender(ParsedLogData data) {
+        List<List<String>> entries = data.entriesToRender;
+        if (entries == null || entries.size() <= ResourceLimits.MAX_ENTRIES_TO_RENDER_UI) {
+            return entries == null ? List.of() : entries;
+        }
+
+        List<String> infoEntry = new ArrayList<>();
+        infoEntry.add("Showing " + ResourceLimits.MAX_ENTRIES_TO_RENDER_UI
+            + " most recent entries (UI-limited) out of " + data.getTotalEntryCount() + " total");
+        infoEntry.add("Use the Log List view with filters to browse older entries.");
+
+        List<List<String>> uiSubset = new ArrayList<>(ResourceLimits.MAX_ENTRIES_TO_RENDER_UI + 1);
+        int start = Math.max(0, entries.size() - ResourceLimits.MAX_ENTRIES_TO_RENDER_UI);
+        uiSubset.addAll(entries.subList(start, entries.size()));
+        uiSubset.add(infoEntry);
+        return uiSubset;
     }
 
     /**

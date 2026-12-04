@@ -239,11 +239,10 @@ public final class FullLogPanel extends LogPanel {
             fullLoadProgress.setVisible(true);
 
             // Use SwingWorker to keep UI responsive during large file loads
-            new SwingWorker<ParsedLogData, Void>() {
+            new SwingWorker<FullLogFileLoader.PreparedLogView, Void>() {
                 @Override
-                protected ParsedLogData doInBackground() throws Exception {
-                    // Parse in background thread
-                    return fileLoader.parseLogFile(logPath);
+                protected FullLogFileLoader.PreparedLogView doInBackground() throws Exception {
+                    return fileLoader.prepareLogView(logPath, null);
                 }
 
                 @Override
@@ -251,9 +250,9 @@ public final class FullLogPanel extends LogPanel {
                     if (!editor.isSessionCurrent(session)) return;
                     setCursor(Cursor.getDefaultCursor());
                     try {
-                        ParsedLogData parsedData = get();
-                        // Render on EDT
-                        fileLoader.renderParsedData(parsedData, true);
+                        FullLogFileLoader.PreparedLogView prepared = get();
+                        ParsedLogData parsedData = prepared.parsedData();
+                        fileLoader.installPreparedLogView(prepared, true);
                         LogStatistics stats = new LogStatistics(parsedData.getTotalEntryCount(), parsedData.entriesToRender, logPath);
                         infoPanel.updateStatistics(stats);
                     } catch (Exception ex) {
@@ -344,11 +343,10 @@ public final class FullLogPanel extends LogPanel {
             fullLogPane.setText("");
 
             // Use SwingWorker to keep UI responsive during large file loads
-            new SwingWorker<ParsedLogData, Void>() {
+            new SwingWorker<FullLogFileLoader.PreparedLogView, Void>() {
                 @Override
-                protected ParsedLogData doInBackground() throws Exception {
-                    // Parse in background thread
-                    return fileLoader.parseLogFile(logPath);
+                protected FullLogFileLoader.PreparedLogView doInBackground() throws Exception {
+                    return fileLoader.prepareLogView(logPath, null);
                 }
 
                 @Override
@@ -360,9 +358,9 @@ public final class FullLogPanel extends LogPanel {
                     setCursor(Cursor.getDefaultCursor());
                     fullLoadProgress.setVisible(false);
                     try {
-                        ParsedLogData parsedData = get();
-                        // Render on EDT without forcing scroll position.
-                        fileLoader.renderParsedData(parsedData, false);
+                        FullLogFileLoader.PreparedLogView prepared = get();
+                        ParsedLogData parsedData = prepared.parsedData();
+                        fileLoader.installPreparedLogView(prepared, false);
                         LogStatistics stats = new LogStatistics(parsedData.getTotalEntryCount(), parsedData.entriesToRender, logPath);
                         infoPanel.updateStatistics(stats);
                     } catch (Exception ex) {
