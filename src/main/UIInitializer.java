@@ -68,7 +68,7 @@ public class UIInitializer {
 
     private void setupFrame() {
         editor.setUndecorated(false);
-        editor.setTitle(".LOG hog");
+        editor.setTitle("KryptoNotes");
         editor.setSize(1200, 750);
         editor.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         editor.addWindowListener(new java.awt.event.WindowAdapter() {
