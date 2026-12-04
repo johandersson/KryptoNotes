@@ -339,6 +339,16 @@ main > section,
   margin: 0 0 3.5rem;
 }
 
+.plate-narrow {
+  max-width: 32rem;
+}
+
+.plate-narrow img {
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+
 @media (max-width: 44rem) {
   .plate-pair {
     grid-template-columns: 1fr;

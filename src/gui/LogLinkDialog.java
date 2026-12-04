@@ -36,29 +36,58 @@ public final class LogLinkDialog extends JPanel {
             Supplier<List<List<String>>> entriesProvider, Runnable close) {
         super(new BorderLayout(8, 8));
         this.entriesProvider = entriesProvider;
+        setBackground(java.awt.Color.WHITE);
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        var picker = new JPanel(new BorderLayout(4, 4));
-        picker.add(new JLabel("Search entries (text or date):"), BorderLayout.NORTH);
+        var uiFont = new java.awt.Font("Segoe UI", java.awt.Font.PLAIN, 13);
+        var hintColor = new java.awt.Color(0x55606A);
+
+        var picker = new JPanel(new BorderLayout(4, 6));
+        picker.setBackground(java.awt.Color.WHITE);
+        var searchLabel = new JLabel("Search entries (text or date):");
+        searchLabel.setFont(uiFont);
+        picker.add(searchLabel, BorderLayout.NORTH);
+        searchField.setFont(uiFont);
+        searchField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new java.awt.Color(0xB0B0B0)),
+            BorderFactory.createEmptyBorder(6, 8, 6, 8)));
         picker.add(searchField, BorderLayout.CENTER);
         resultsList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         resultsList.setVisibleRowCount(8);
+        resultsList.setFont(uiFont);
+        resultsList.setFixedCellHeight(26);
+        resultsList.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
         var resultsScroll = new JScrollPane(resultsList);
+        resultsScroll.setBorder(BorderFactory.createLineBorder(new java.awt.Color(0xB0B0B0)));
+        resultsScroll.getViewport().setBackground(java.awt.Color.WHITE);
         picker.add(resultsScroll, BorderLayout.SOUTH);
 
         var input = new JPanel(new BorderLayout(8, 8));
+        input.setBackground(java.awt.Color.WHITE);
         input.add(picker, BorderLayout.NORTH);
-        var manual = new JPanel(new BorderLayout(4, 4));
-        manual.add(new JLabel("Log date and time (HH:mm yyyy-MM-dd):"), BorderLayout.NORTH);
+        var manual = new JPanel(new BorderLayout(4, 6));
+        manual.setBackground(java.awt.Color.WHITE);
+        var manualLabel = new JLabel("Log date and time (HH:mm yyyy-MM-dd):");
+        manualLabel.setFont(uiFont);
+        manual.add(manualLabel, BorderLayout.NORTH);
+        timestampField.setFont(uiFont);
+        timestampField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new java.awt.Color(0xB0B0B0)),
+            BorderFactory.createEmptyBorder(6, 8, 6, 8)));
         manual.add(timestampField, BorderLayout.CENTER);
-        manual.add(new JLabel("<html>Pick an entry above or type a date. Also accepts yyyy-MM-dd HH:mm,<br>"
+        var hintLabel = new JLabel("<html>Pick an entry above or type a date. Also accepts yyyy-MM-dd HH:mm,<br>"
                 + "dd/MM/yyyy HH:mm, MM/dd/yyyy HH:mm, dd.MM.yyyy HH:mm, dd-MM-yyyy HH:mm.<br>"
-                + "Ambiguous slash dates use day/month/year.</html>"), BorderLayout.SOUTH);
+                + "Ambiguous slash dates use day/month/year.</html>");
+        hintLabel.setFont(new java.awt.Font("Segoe UI", java.awt.Font.PLAIN, 12));
+        hintLabel.setForeground(hintColor);
+        manual.add(hintLabel, BorderLayout.SOUTH);
         input.add(manual, BorderLayout.CENTER);
         add(input, BorderLayout.NORTH);
+        errorLabel.setFont(uiFont);
         errorLabel.setForeground(java.awt.Color.RED);
         add(errorLabel, BorderLayout.CENTER);
-        var buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        var buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setBackground(java.awt.Color.WHITE);
         buttons.add(insertButton);
         buttons.add(cancelButton);
         add(buttons, BorderLayout.SOUTH);
