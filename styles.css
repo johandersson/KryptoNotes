@@ -275,6 +275,76 @@ main > section,
   white-space: nowrap;
 }
 
+/* ---- Plates ---- */
+
+#plates {
+  padding-top: clamp(3rem, 7vw, 5rem);
+  padding-bottom: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+#plates h2 {
+  font-weight: 500;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.1;
+  margin-bottom: 1rem;
+}
+
+.plates-note {
+  font-style: italic;
+  color: var(--ink-soft);
+  margin-bottom: 3rem;
+  max-width: 38em;
+}
+
+.plate {
+  margin: 0 auto 3.5rem;
+  max-width: 58rem;
+}
+
+.plate img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--ink);
+  background: #fff;
+  box-shadow: 6px 6px 0 var(--paper-deep);
+}
+
+.plate figcaption {
+  margin-top: 1rem;
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+  max-width: 44em;
+  text-wrap: pretty;
+}
+
+.plate-no {
+  font-family: "IBM Plex Mono", "Courier New", monospace;
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--red);
+  margin-right: 0.5em;
+}
+
+.plate-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  max-width: 58rem;
+  margin: 0 auto;
+}
+
+.plate-pair .plate {
+  margin: 0 0 3.5rem;
+}
+
+@media (max-width: 44rem) {
+  .plate-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---- Security (ink block) ---- */
 
 #security {
