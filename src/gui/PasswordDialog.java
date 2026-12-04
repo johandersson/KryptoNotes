@@ -265,11 +265,11 @@ public final class PasswordDialog extends JDialog {
         visible = newVisible;
         if (visible) {
             passwordField.setEchoChar((char) 0);
-            toggleButton.setText("Hide");
+            toggleButton.setText("<html><font size=\"+2\">👁</font></html>");
             toggleButton.setToolTipText(UIStrings.TOOLTIP_HIDE_PASSWORD);
         } else {
             passwordField.setEchoChar('*');
-            toggleButton.setText("Show");
+            toggleButton.setText("<html><font size=\"+2\"><s>👁</s></font></html>");
             toggleButton.setToolTipText(UIStrings.TOOLTIP_SHOW_PASSWORD);
         }
         passwordField.requestFocusInWindow();

@@ -141,7 +141,7 @@ public final class PasswordGeneratorDialog extends JDialog {
 
         // Warning message
         gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 2;
-        var warning = new JLabel("<html><b>Important:</b> Save this password in your password manager immediately!<br>Do not rely on memory alone.</html>");
+        var warning = new JLabel("<html><b>⚠️ Important:</b> Save this password in your password manager immediately!<br>Do not rely on memory alone.</html>");
         warning.setForeground(new Color(0xD32F2F));
         centerPanel.add(warning, gbc);
 
