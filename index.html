@@ -4,257 +4,235 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <title>KryptoNotes | Fast Free Notes. One Encrypted File.</title>
+  <title>KryptoNotes — A journal that keeps its own secrets</title>
 
   <meta
     name="description"
-    content="KryptoNotes is a free lightweight note-taking application inspired by the classic .LOG functionality in Windows Notepad."
+    content="KryptoNotes is a free, open-source note-taking application in the Notepad .LOG tradition. Timestamped entries, one encrypted file, no cloud."
   >
 
-  <!-- styles.css must be in the same folder as index.html -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  >
   <link rel="stylesheet" href="./styles.css">
 </head>
 
 <body>
   <header>
     <nav aria-label="Main navigation">
-      <div class="container nav-content">
-        <a class="logo" href="./" aria-label="KryptoNotes home">
-          KryptoNotes
-        </a>
-
-        <div class="nav-links">
-          <a href="#features">Features</a>
-          <a href="#security">Security</a>
-          <a href="#opensource">Free and Open Source</a>
-        </div>
+      <a class="wordmark" href="./" aria-label="KryptoNotes home">Krypto&shy;Notes</a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/johandersson/KryptoNotes" target="_blank" rel="noopener noreferrer">Source</a>
       </div>
     </nav>
   </header>
 
   <main>
     <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero-content">
-        <div class="badge">
-          INSPIRED BY NOTEPAD .LOG • OPEN SOURCE • LOCAL FIRST
-        </div>
+      <p class="kicker">[&nbsp;One encrypted file&nbsp;·&nbsp;In the Notepad .LOG tradition&nbsp;]</p>
 
-        <h1 id="hero-title">
-          Fast Notes for Free.<br>
-          <span class="gradient">One Encrypted File.</span>
-        </h1>
+      <h1 id="hero-title">
+        A journal that keeps<br><em>its own secrets.</em>
+      </h1>
 
-        <p>
-          KryptoNotes is a completely free, lightweight note-taking application inspired by the
-          classic <a target="_blank" href="https://www.howtogeek.com/258545/how-to-use-notepad-to-create-a-dated-log-or-journal-file/">.LOG functionality in Windows Notepad.</a> Open the application,
-          start typing immediately, and save timestamped, encrypted, entries without
-          interrupting your workflow. Whether you're keeping a journal,
-          tracking incidents, documenting research, or writing development
-          notes, KryptoNotes is designed to stay out of your way and let you focus
-          on writing. Everything is stored locally in a single encrypted file
-          under your control. No accounts, subscriptions, telemetry, cloud
-          synchronization or vendor lock-in.
-        </p>
+      <p class="lede">
+        KryptoNotes is a free, open-source note-taking application built on the
+        classic <a target="_blank" rel="noopener noreferrer"
+        href="https://www.howtogeek.com/258545/how-to-use-notepad-to-create-a-dated-log-or-journal-file/">.LOG
+        convention of Windows Notepad</a>. Open it, write, and every entry is
+        timestamped and sealed into a single encrypted file on your own disk.
+        A diary, an incident log, a research notebook, a record of work —
+        kept the way records used to be kept: locally, plainly, and under
+        no one&rsquo;s control but yours.
+      </p>
 
-        <div class="buttons">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/johandersson/KryptoNotes"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View on GitHub
-          </a>
-
-          <a class="btn btn-secondary" href="#features">
-            Explore Features
-          </a>
-        </div>
-      </div>
+      <p class="hero-actions">
+        <a class="action" href="https://github.com/johandersson/KryptoNotes" target="_blank" rel="noopener noreferrer">Get the source&nbsp;&rarr;</a>
+        <a class="action quiet" href="#features">Index of features&nbsp;&darr;</a>
+      </p>
     </section>
 
+    <div class="colophon-strip" role="doc-colophon" aria-label="Technical summary">
+      <span>AES-256-GCM</span>
+      <span>PBKDF2 · 600,000 iterations</span>
+      <span>Single local file</span>
+      <span>Pure Java, no dependencies</span>
+      <span>GPLv3</span>
+      <span>No cloud. No accounts. No telemetry.</span>
+    </div>
+
     <section id="features" aria-labelledby="features-title">
-      <div class="container">
-        <h2 id="features-title" class="section-title">
-          Why Choose KryptoNotes?
-        </h2>
+      <p class="section-label">Catalogue</p>
+      <h2 id="features-title">Index of features</h2>
 
-        <div class="stats">
-          <div class="stat">
-            <h3>ONE FILE</h3>
-            <p>Everything stored locally</p>
+      <ol class="index">
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;01</span>
+            <h3>The .LOG tradition</h3>
           </div>
+          <p>
+            Start typing the moment the window opens. Every entry receives its
+            timestamp automatically, building a dated history over days, months
+            and years — exactly as Notepad did it in 1985, only safer.
+          </p>
+        </li>
 
-          <div class="stat">
-            <h3>AES-256-GCM</h3>
-            <p>Encrypted notes and backups</p>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;02</span>
+            <h3>One encrypted file</h3>
           </div>
+          <p>
+            Everything lives in a single file, encrypted with authenticated
+            AES-256-GCM and a key derived from your passphrase. No database, no
+            account, no sync service. Copy the file and you have copied your archive.
+          </p>
+        </li>
 
-          <div class="stat">
-            <h3>600K</h3>
-            <p>PBKDF2 key derivation iterations</p>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;03</span>
+            <h3>Search, browse, link</h3>
           </div>
+          <p>
+            Full-text search, date filtering and markdown rendering. Entries can
+            link to one another — <span class="mark-new">[new]</span> a searchable
+            picker lets you find and choose the entry to link to, so you never
+            type a date by hand.
+          </p>
+        </li>
 
-          <div class="stat">
-            <h3>0</h3>
-            <p>Cloud synchronization required</p>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;04</span>
+            <h3>Signed, careful backups</h3>
           </div>
-        </div>
+          <p>
+            Automatic and manual backups stay encrypted and carry an integrity
+            signature, so a tampered or damaged copy is refused rather than
+            trusted. Restores are transactional: either the whole archive comes
+            back, or nothing changes.
+          </p>
+        </li>
 
-        <div class="grid">
-          <article class="card">
-            <h3>Inspired by Notepad .LOG</h3>
-            <p>
-              Save entries with automatic timestamps and build a searchable
-              history over days, months or years.
-            </p>
-          </article>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;05</span>
+            <h3>Duplicate-aware import <span class="mark-new">[new]</span></h3>
+          </div>
+          <p>
+            Importing a backup previews any entries that collide with your
+            current notes, side by side, and lets you overwrite or merge them.
+            Unique entries from both sides are always preserved.
+          </p>
+        </li>
 
-          <article class="card">
-            <h3>One Encrypted File</h3>
-            <p>
-              Your notes are stored in a single encrypted file. No database
-              servers, online accounts or external cloud platforms are required.
-            </p>
-          </article>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;06</span>
+            <h3>Bring in old .LOG files <span class="mark-new">[new]</span></h3>
+          </div>
+          <p>
+            A plain, unencrypted Notepad .LOG file can be imported straight into
+            the encrypted archive — with the same duplicate preview — after
+            which KryptoNotes offers to securely wipe the unprotected original.
+          </p>
+        </li>
 
-          <article class="card">
-            <h3>Encryption by Default</h3>
-            <p>
-              Notes and backups are protected using AES-256-GCM encryption and
-              password-derived keys.
-            </p>
-          </article>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;07</span>
+            <h3>A lock that means it</h3>
+          </div>
+          <p>
+            Auto-lock on inactivity, a self-clearing clipboard, and lock-time
+            cleanup verified by adversarial memory-dump analysis — heap
+            forensics of the locked application finds neither keys nor note
+            text. <span class="mark-new">[new]</span>
+          </p>
+        </li>
 
-          <article class="card">
-            <h3>Built-In Password Generator</h3>
-            <p>
-              Create secure, unique passwords using built-in random and
-              passphrase generators.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>Search and Browse</h3>
-            <p>
-              Quickly locate entries using integrated search, filtering and
-              markdown rendering.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>Cross Platform</h3>
-            <p>
-              Runs on Windows, macOS and Linux with minimal system requirements
-              and a very small distribution size.
-            </p>
-          </article>
-        </div>
-      </div>
+        <li>
+          <div class="index-head">
+            <span class="index-no">No.&nbsp;08</span>
+            <h3>Small, plain, portable</h3>
+          </div>
+          <p>
+            Pure Java with no external libraries, a tiny distribution, and the
+            same behaviour on Windows, macOS and Linux. A built-in generator
+            helps you choose a passphrase worth trusting.
+          </p>
+        </li>
+      </ol>
     </section>
 
     <section id="security" aria-labelledby="security-title">
-      <div class="container">
-       <div class="security-panel">
-  <h2 id="security-title">Your Notes, Secure by Design</h2>
+      <div class="ink">
+        <p class="section-label inverse">Security</p>
+        <h2 id="security-title">Secure by design.<br>Tested like an adversary.</h2>
 
-  <p>
-    KryptoNotes protects your notes with authenticated AES-256-GCM encryption,
-    per-file salts, unique initialization vectors, and PBKDF2-HMAC-SHA256
-    password derivation using 600,000 iterations. Encrypted backups,
-    integrity verification, and tamper-evident security records provide
-    additional protection against unauthorized changes and accidental
-    corruption.
-  </p>
+        <p>
+          Notes and backups are protected with authenticated AES-256-GCM
+          encryption, per-file salts, unique initialization vectors, and
+          PBKDF2-HMAC-SHA256 key derivation at 600,000 iterations. Backup
+          integrity is verified before a restore is allowed to touch your archive.
+        </p>
 
-  <p>
-    Your password is the foundation of this protection. Use a long, unique
-    passphrase—KryptoNotes includes a built-in generator to help create one.
-    For additional protection, enable full-disk encryption on your operating
-    system, lock the application when unattended, and maintain secure,
-    tested backups.
-  </p>
+        <p>
+          The lock is not taken on faith. KryptoNotes&rsquo; lock-time memory
+          hygiene is validated with heap dumps of the running application,
+          analyzed in Eclipse Memory Analyzer the way an attacker would: after
+          locking, neither passwords, keys, note text, caches nor import
+          previews remain reachable in memory.
+        </p>
 
-  <p>
-    KryptoNotes is designed to protect local data at rest, including against
-    offline copying or tampering with stored files. No local application can
-    protect data while a device is compromised: malware, keyloggers,
-    malicious processes, memory-access tools, or a fully compromised
-    operating system may be able to access unlocked notes or passwords.
-  </p>
-</div>
+        <p>
+          Honesty clause: no local application can defend an already
+          compromised machine. Pair KryptoNotes with full-disk encryption, lock
+          it when you step away, and keep tested backups.
+        </p>
 
+        <p class="ink-spec">
+          AES-256-GCM&ensp;/&ensp;PBKDF2-HMAC-SHA256 × 600,000&ensp;/&ensp;HMAC-signed backups&ensp;/&ensp;verified lock hygiene
+        </p>
       </div>
     </section>
 
-    <section aria-labelledby="perfect-for-title">
-      <div class="container">
-        <h2 id="perfect-for-title" class="section-title">
-          Perfect For
-        </h2>
-
-        <div class="grid">
-          <article class="card">
-            <h3>Personal journals and diaries</h3>
-          </article>
-
-          <article class="card">
-            <h3>Development notes</h3>
-          </article>
-
-          <article class="card">
-            <h3>Incident tracking</h3>
-          </article>
-
-          <article class="card">
-            <h3>Research logs</h3>
-          </article>
-
-          <article class="card">
-            <h3>Knowledge management</h3>
-          </article>
-
-          <article class="card">
-            <h3>Private records, technical documentation and daily work logs</h3>
-          </article>
-        </div>
-      </div>
+    <section class="uses" aria-labelledby="uses-title">
+      <p class="section-label">Kept in KryptoNotes</p>
+      <h2 id="uses-title" class="visually-hidden">Typical uses</h2>
+      <p class="uses-line">
+        Personal journals&nbsp;&middot; development notes&nbsp;&middot; incident
+        logs&nbsp;&middot; research diaries&nbsp;&middot; private records&nbsp;&middot;
+        technical documentation&nbsp;&middot; the daily log of work done
+      </p>
     </section>
 
-    <section id="opensource" aria-labelledby="opensource-title">
-      <div class="container cta">
-        <div class="cta-box">
-          <h2 id="opensource-title">
-            Simple Notes. Local Storage. Open Source.
-          </h2>
-
-          <p>
-            KryptoNotes is released under GPLv3 and is completely open source and free of charge. It
-            takes the familiar <a target="_blank" href="https://www.howtogeek.com/258545/how-to-use-notepad-to-create-a-dated-log-or-journal-file/">.LOG concept from Windows Notepad</a> and modernizes
-            it with encryption, search, backups, markdown rendering and
-            practical local security. The result is a lightweight application, built in pure Java, no extra libs,
-            focused on fast writing and local ownership. Review the source code, build it yourself, contribute
-            improvements, or simply enjoy a straightforward note-taking
-            application that keeps your data under your control.
-          </p>
-
-          <div class="buttons">
-            <a
-              class="btn btn-primary"
-              href="https://github.com/johandersson/KryptoNotes"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Get KryptoNotes
-            </a>
-          </div>
-        </div>
-      </div>
+    <section class="closing" aria-labelledby="closing-title">
+      <h2 id="closing-title">Free. Open. Yours.</h2>
+      <p>
+        KryptoNotes is released under the GPLv3 — read the source, build it
+        yourself, improve it, or simply use it. Your notes stay in one file,
+        on your machine, encrypted. That is the whole arrangement.
+      </p>
+      <p class="hero-actions">
+        <a class="action" href="https://github.com/johandersson/KryptoNotes" target="_blank" rel="noopener noreferrer">KryptoNotes on GitHub&nbsp;&rarr;</a>
+      </p>
     </section>
   </main>
 
   <footer>
-    <a href="https://github.com/johandersson">© Johan Andersson</a> 2026 KryptoNotes • Fast Encrypted Notes • Secure Storage • Free of charge and Open Source
+    <p>
+      <a href="https://github.com/johandersson" target="_blank" rel="noopener noreferrer">Johan Andersson</a>
+      &ensp;·&ensp; KryptoNotes, 2026 &ensp;·&ensp; set in EB&nbsp;Garamond &amp; IBM&nbsp;Plex&nbsp;Mono
+      &ensp;·&ensp; free of charge and open source
+    </p>
   </footer>
 </body>
 </html>
