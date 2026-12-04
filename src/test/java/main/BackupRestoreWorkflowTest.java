@@ -148,6 +148,46 @@ class BackupRestoreWorkflowTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void automaticBackupRestoreIncludesEntriesStoredInJournal() throws Exception {
+        FileEncryptionManager snapshotWriter = new FileEncryptionManager(logPath, EncryptionManager.getInstance());
+        try {
+            snapshotWriter.setEncryption(password, salt);
+            snapshotWriter.encryptFileFromLines(List.of(".LOG", ""));
+        } finally {
+            snapshotWriter.clearSensitiveData();
+        }
+
+        LogFileHandler handler = new LogFileHandler(logPath, EncryptionManager.getInstance());
+        Properties settings = new Properties();
+        settings.setProperty("autoBackupEnabled", "true");
+        settings.setProperty("backupDirectory", backupDir.toString());
+        BackupManager manager = new BackupManager(settings);
+        try {
+            handler.setEncryption(password, salt);
+            handler.saveText("Recovered journal entry", new DefaultListModel<>());
+            manager.deriveAndSetHmacKey(password, salt);
+            manager.performAutomaticBackup();
+
+            Path backup;
+            try (var files = Files.list(backupDir)) {
+                backup = files
+                    .filter(path -> path.getFileName().toString().endsWith(".enc"))
+                    .filter(path -> !path.getFileName().toString().endsWith(".journal.enc"))
+                    .findFirst()
+                    .orElseThrow();
+            }
+            assertTrue(Files.exists(Path.of(backup + ".journal.enc")));
+
+            handler.restoreBackup(backup);
+
+            assertTrue(handler.getLines().contains("Recovered journal entry"));
+        } finally {
+            manager.clearInMemoryHmacKey();
+            handler.clearSensitiveData();
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(BackupType.class)
     void renamedBackupStillRejectsWrongPassword(BackupType type) throws Exception {

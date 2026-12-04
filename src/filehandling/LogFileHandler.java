@@ -964,10 +964,25 @@ public class LogFileHandler implements LogFileOperations {
 
         byte[] currentSalt = getSalt();
         byte[] backupSalt = encryption.EncryptionDetector.extractSaltFromHeader(backup);
+        Path backupJournal = backup.resolveSibling(backup.getFileName().toString() + ".journal.enc");
         try {
             if (currentSalt != null && backupSalt.length > 0
                     && !java.security.MessageDigest.isEqual(currentSalt, backupSalt)) {
                 throw new java.io.IOException("Backup encryption salt does not match the active log");
+            }
+            if (Files.exists(backupJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                security.AppPathPolicy.assertSafeRegularFile(backupJournal);
+                if (!security.BackupRestoreVerifier.isValidEncryptedBackup(backupJournal)) {
+                    throw new java.io.IOException("Invalid encrypted backup journal");
+                }
+                byte[] journalSalt = encryption.EncryptionDetector.extractSaltFromHeader(backupJournal);
+                try {
+                    if (backupSalt.length == 0 || !java.security.MessageDigest.isEqual(backupSalt, journalSalt)) {
+                        throw new java.io.IOException("Backup journal encryption salt does not match the backup");
+                    }
+                } finally {
+                    java.util.Arrays.fill(journalSalt, (byte) 0);
+                }
             }
         } finally {
             if (currentSalt != null) java.util.Arrays.fill(currentSalt, (byte) 0);
@@ -976,9 +991,15 @@ public class LogFileHandler implements LogFileOperations {
 
         Path parent = target.getParent();
         Path staged = Files.createTempFile(parent, ".kryptonotes-restore-", ".tmp");
+        Path stagedJournal = null;
         try {
             Files.copy(backup, staged, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             security.SecurityFilePolicy.ensureOwnerOnlyPermissions(staged);
+            if (Files.exists(backupJournal, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                stagedJournal = Files.createTempFile(parent, ".kryptonotes-restore-journal-", ".tmp");
+                Files.copy(backupJournal, stagedJournal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(stagedJournal);
+            }
             try {
                 Files.move(staged, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -988,12 +1009,26 @@ public class LogFileHandler implements LogFileOperations {
             security.SecurityFilePolicy.ensureOwnerOnlyPermissions(target);
             entryEditor.discardIncrementalJournal();
             Path journal = target.resolveSibling(target.getFileName().toString() + ".journal.enc");
-            Files.deleteIfExists(journal);
+            if (stagedJournal != null) {
+                try {
+                    Files.move(stagedJournal, journal, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                    Files.move(stagedJournal, journal, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                security.SecurityFilePolicy.ensureOwnerOnlyPermissions(journal);
+            } else {
+                Files.deleteIfExists(journal);
+            }
+            cache.clearPendingWrites();
             cache.clearCachedLines();
             invalidateEntryCache();
             notifyCacheInvalidationListeners();
         } finally {
             Files.deleteIfExists(staged);
+            if (stagedJournal != null) {
+                Files.deleteIfExists(stagedJournal);
+            }
         }
     }
 

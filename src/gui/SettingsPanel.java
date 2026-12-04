@@ -757,6 +757,18 @@ public final class SettingsPanel extends JPanel {
                     security.AppPathPolicy.assertSafeDirectory(selectedDir);
                     security.AppPathPolicy.assertSafeRegularFile(backupPath);
                     Files.copy(encryptedLogPath, backupPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Path encryptedJournalPath = encryptedLogPath.resolveSibling(
+                        encryptedLogPath.getFileName().toString() + ".journal.enc");
+                    Path backupJournalPath = backupPath.resolveSibling(
+                        backupPath.getFileName().toString() + ".journal.enc");
+                    if (Files.exists(encryptedJournalPath)) {
+                        security.AppPathPolicy.assertSafeRegularFile(encryptedJournalPath);
+                        security.AppPathPolicy.assertSafeRegularFile(backupJournalPath);
+                        Files.copy(encryptedJournalPath, backupJournalPath,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } else if (Files.exists(backupJournalPath)) {
+                        SecureDeletionUtils.wipeFile(backupJournalPath);
+                    }
 
                     var settingsSource = security.AppPathPolicy.settingsFilePath();
                     if (Files.exists(settingsSource)) {
