@@ -163,4 +163,84 @@ class LogLinkDialogTest {
                     .anyMatch(c -> c instanceof JButton b && b.getText().equals("Link")));
         });
     }
+
+    private static final java.util.List<java.util.List<String>> PICKER_ENTRIES = java.util.List.of(
+            java.util.List.of("13:23 2022-12-19", "Bought groceries", "and milk"),
+            java.util.List.of("09:00 2023-01-02 (1)", "Dentist appointment"));
+
+    @Test
+    void emptySearchListsAllEntriesNewestFirstWithContentPreview() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> PICKER_ENTRIES, () -> {});
+            assertEquals(2, panel.resultsModel.size());
+            assertTrue(panel.resultsModel.get(0).contains("09:00 2023-01-02"), "newest entry must be listed first");
+            assertTrue(panel.resultsModel.get(0).contains("Dentist appointment"));
+            assertTrue(panel.resultsModel.get(1).contains("13:23 2022-12-19"));
+            assertTrue(panel.resultsModel.get(1).contains("Bought groceries"));
+        });
+    }
+
+    @Test
+    void searchFiltersByContentAndSelectionFillsTimestampWithoutSuffix() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var target = new JTextArea();
+            var panel = new LogLinkDialog(target, timestamp -> true, () -> PICKER_ENTRIES, () -> {});
+            panel.searchField.setText("dentist");
+            assertEquals(1, panel.resultsModel.size());
+            panel.resultsList.setSelectedIndex(0);
+            assertEquals("09:00 2023-01-02", panel.timestampField.getText(),
+                    "occurrence suffix must be stripped from the inserted link timestamp");
+            panel.insertButton.doClick();
+            assertEquals("[09:00 2023-01-02]", target.getText());
+        });
+    }
+
+    @Test
+    void searchAlsoMatchesTimestampText() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> PICKER_ENTRIES, () -> {});
+            panel.searchField.setText("2022-12");
+            assertEquals(1, panel.resultsModel.size());
+            assertTrue(panel.resultsModel.get(0).contains("13:23 2022-12-19"));
+        });
+    }
+
+    @Test
+    void pickingSelectedEntryInsertsLinkAndCloses() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var target = new JTextArea();
+            var closes = new AtomicInteger();
+            var panel = new LogLinkDialog(target, timestamp -> true, () -> PICKER_ENTRIES, closes::incrementAndGet);
+            panel.resultsList.setSelectedIndex(1);
+            panel.insertSelected();
+            assertEquals("[13:23 2022-12-19]", target.getText());
+            assertEquals(1, closes.get());
+        });
+    }
+
+    @Test
+    void clearingSearchStateEmptiesResultsAndQuery() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> PICKER_ENTRIES, () -> {});
+            panel.searchField.setText("groceries");
+            panel.clearSearchResults();
+            assertEquals(0, panel.resultsModel.size());
+            assertEquals("", panel.searchField.getText());
+        });
+    }
+
+    @Test
+    void failingEntriesProviderLeavesManualTimestampEntryUsable() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var target = new JTextArea();
+            var closes = new AtomicInteger();
+            var panel = new LogLinkDialog(target, timestamp -> true,
+                    () -> { throw new IllegalStateException("locked"); }, closes::incrementAndGet);
+            assertEquals(0, panel.resultsModel.size());
+            panel.timestampField.setText("13:23 2022-12-12");
+            panel.insertButton.doClick();
+            assertEquals("[13:23 2022-12-12]", target.getText());
+            assertEquals(1, closes.get());
+        });
+    }
 }

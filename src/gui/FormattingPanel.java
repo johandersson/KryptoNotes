@@ -26,6 +26,7 @@ public final class FormattingPanel extends JPanel {
     private static final long serialVersionUID = 1L;
     private final JTextComponent targetComponent;
     private final java.util.function.Predicate<String> entryExists;
+    private final transient main.LogTextEditor editor;
     private final String shortcutLabel = PlatformSupport.primaryShortcutLabel();
 
     public FormattingPanel(JTextComponent targetComponent) {
@@ -33,8 +34,14 @@ public final class FormattingPanel extends JPanel {
     }
 
     public FormattingPanel(JTextComponent targetComponent, java.util.function.Predicate<String> entryExists) {
+        this(targetComponent, entryExists, null);
+    }
+
+    public FormattingPanel(JTextComponent targetComponent, java.util.function.Predicate<String> entryExists,
+            main.LogTextEditor editor) {
         this.targetComponent = targetComponent;
         this.entryExists = entryExists;
+        this.editor = editor;
         initPanel();
         setupKeyboardShortcuts();
     }
@@ -88,8 +95,8 @@ public final class FormattingPanel extends JPanel {
 
         var logLinkBtn = new StandardButton("Log link", new Color(0xE0E0E0), new Color(0xB0B0B0));
         logLinkBtn.setPreferredSize(new Dimension(85, 28));
-        logLinkBtn.setToolTipText("Insert a link to an existing log entry");
-        logLinkBtn.addActionListener(e -> LogLinkDialog.showInsertLogLinkDialog(targetComponent, entryExists));
+        logLinkBtn.setToolTipText("Insert a link to an existing log entry — search and pick, no need to type the date");
+        logLinkBtn.addActionListener(e -> LogLinkDialog.showInsertLogLinkDialog(targetComponent, entryExists, editor));
         add(logLinkBtn);
     }
 

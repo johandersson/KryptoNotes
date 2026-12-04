@@ -261,9 +261,12 @@ day/month/year first, just like the app's timestamp parser. The insertion dialog
 stores links in LogHog's `HH:mm yyyy-MM-dd` format, and finds matching entries
 even when their timestamp headers use another supported format.
 
-Use **Log link** next to the formatting buttons in either entry editor. Enter a date
-and time; the dialog checks the format, calendar date, and whether an entry exists.
-Errors leave the dialog open so you can correct the input, or choose **Cancel**.
+Use **Log link** next to the formatting buttons in either entry editor. Search your
+entries by text or date and pick one from the list — no need to type the date yourself.
+Selecting an entry fills in its timestamp, and double-clicking inserts the link directly.
+You can still type a date and time manually; the dialog checks the format, calendar date,
+and whether an entry exists. Errors leave the dialog open so you can correct the input,
+or choose **Cancel**.
 Click a log link in Preview or Full Log to open the entry in Log Entries, adjusting
 the date filter and clearing search if needed. If several entries share the same
 timestamp, the last matching entry in the list is selected. Links refer to timestamps

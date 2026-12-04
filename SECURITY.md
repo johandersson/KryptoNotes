@@ -471,6 +471,36 @@ public static void zeroize(char[] arr) {
 6. Exit JVM (if on startup exhaustion) or remain locked (if manual lock)
 ```
 
+### Memory Dump Analysis (Heap Forensics Validation)
+
+Lock-time memory hygiene has been validated adversarially with JVM heap dumps
+(`jcmd GC.heap_dump`) analyzed in Eclipse Memory Analyzer (MAT), using unique
+synthetic canary secrets planted in each sensitive surface:
+
+- encryption password and derived key installation
+- entry editor text
+- log list model entries
+- decrypted line cache and pending writes
+- backup-import duplicate preview (mutable buffers and rendered HTML)
+
+**Method:** capture a live-object heap dump while unlocked (positive control —
+every canary must be found), lock the app, force full GC, capture another
+live-object dump, and search it for all canaries in UTF-8 and JVM UTF-16
+representations, confirming reachability with MAT.
+
+**Findings fixed through this analysis:**
+- Entry editor plaintext survived locking inside Swing `GapContent` backing
+  storage even after the visible text was cleared; lock cleanup now overwrites
+  document content before removal and discards undo history
+- The backup-import preview's HTML document retained decrypted preview text;
+  it is now overwritten and replaced on clearing
+
+**Result:** after lock and full GC, no canary remains strongly reachable in the
+live heap — a heap dump of the locked process exposes neither keys nor note
+plaintext. Residual limitation: the JVM cannot erase already-unreachable heap
+pages, the OS pagefile, or hibernation files; full-disk encryption is the
+mitigation for those layers.
+
 ---
 
 ## Security Scope Guidance

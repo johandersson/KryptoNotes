@@ -89,7 +89,7 @@ public final class EntryPanel extends JPanel {
         textContainer.setOpaque(false);
 
         // Add formatting panel above text area
-        var formattingPanel = new FormattingPanel(textArea, editor::hasLogEntry);
+        var formattingPanel = new FormattingPanel(textArea, editor::hasLogEntry, editor);
         textContainer.add(formattingPanel, BorderLayout.NORTH);
         textContainer.add(scrollPane, BorderLayout.CENTER);
 

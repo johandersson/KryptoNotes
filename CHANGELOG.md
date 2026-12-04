@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Entry and duplicate-preview Swing documents overwrite their backing content during lock cleanup to prevent live-heap recovery of removed plaintext
 
 ### Added
+- **Log link picker** — the Insert Log Link dialog now lets you search entries by text or date and pick one from a list instead of typing the timestamp; the picker clears on lock and closes with the sensitive-window registry
 - **Import unencrypted .LOG-file** button in Settings imports plain-text Notepad-style `.LOG` files into the encrypted log with the same duplicate preview (overwrite/merge/cancel), drops in-memory copies of the unencrypted text after import, and offers to securely wipe the original file
 
 ### Removed

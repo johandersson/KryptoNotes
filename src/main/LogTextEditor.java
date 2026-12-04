@@ -328,6 +328,18 @@ public final class LogTextEditor extends JFrame {
         }
     }
 
+    /**
+     * Entries available for the log-link picker. Empty while locked or on read failure.
+     */
+    public java.util.List<java.util.List<String>> getLinkableEntries() {
+        if (isLocked()) return java.util.List.of();
+        try {
+            return logFileHandler.getParsedEntries();
+        } catch (Exception ex) {
+            return java.util.List.of();
+        }
+    }
+
     public void openLogLink(String timestamp) {
         if (isLocked()) return;
         final long request = logLinkRequests.start();

@@ -3,27 +3,58 @@ package gui;
 import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.FlowLayout;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import javax.swing.*;
 import javax.swing.text.JTextComponent;
 import utils.LogEntryLink;
 
 public final class LogLinkDialog extends JPanel {
     private static final long serialVersionUID = 1L;
+    private static final int MAX_RESULTS = 50;
+    private static final int PREVIEW_LENGTH = 80;
+
+    final JTextField searchField = new JTextField(24);
+    final DefaultListModel<String> resultsModel = new DefaultListModel<>();
+    final JList<String> resultsList = new JList<>(resultsModel);
     final JTextField timestampField = new JTextField(24);
     final JLabel errorLabel = new JLabel(" ");
     final JButton insertButton = new AccentButton("OK");
     final JButton cancelButton = new AccentButton("Cancel");
 
+    private final transient Supplier<List<List<String>>> entriesProvider;
+    private final List<String> resultTimestamps = new ArrayList<>();
+
     LogLinkDialog(JTextComponent target, Predicate<String> entryExists, Runnable close) {
+        this(target, entryExists, List::of, close);
+    }
+
+    LogLinkDialog(JTextComponent target, Predicate<String> entryExists,
+            Supplier<List<List<String>>> entriesProvider, Runnable close) {
         super(new BorderLayout(8, 8));
+        this.entriesProvider = entriesProvider;
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        var picker = new JPanel(new BorderLayout(4, 4));
+        picker.add(new JLabel("Search entries (text or date):"), BorderLayout.NORTH);
+        picker.add(searchField, BorderLayout.CENTER);
+        resultsList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        resultsList.setVisibleRowCount(8);
+        var resultsScroll = new JScrollPane(resultsList);
+        picker.add(resultsScroll, BorderLayout.SOUTH);
+
         var input = new JPanel(new BorderLayout(8, 8));
-        input.add(new JLabel("Log date and time (HH:mm yyyy-MM-dd):"), BorderLayout.NORTH);
-        input.add(timestampField, BorderLayout.CENTER);
-        input.add(new JLabel("<html>Also accepts yyyy-MM-dd HH:mm, dd/MM/yyyy HH:mm,<br>"
-                + "MM/dd/yyyy HH:mm, dd.MM.yyyy HH:mm, dd-MM-yyyy HH:mm.<br>"
+        input.add(picker, BorderLayout.NORTH);
+        var manual = new JPanel(new BorderLayout(4, 4));
+        manual.add(new JLabel("Log date and time (HH:mm yyyy-MM-dd):"), BorderLayout.NORTH);
+        manual.add(timestampField, BorderLayout.CENTER);
+        manual.add(new JLabel("<html>Pick an entry above or type a date. Also accepts yyyy-MM-dd HH:mm,<br>"
+                + "dd/MM/yyyy HH:mm, MM/dd/yyyy HH:mm, dd.MM.yyyy HH:mm, dd-MM-yyyy HH:mm.<br>"
                 + "Ambiguous slash dates use day/month/year.</html>"), BorderLayout.SOUTH);
+        input.add(manual, BorderLayout.CENTER);
         add(input, BorderLayout.NORTH);
         errorLabel.setForeground(java.awt.Color.RED);
         add(errorLabel, BorderLayout.CENTER);
@@ -31,6 +62,27 @@ public final class LogLinkDialog extends JPanel {
         buttons.add(insertButton);
         buttons.add(cancelButton);
         add(buttons, BorderLayout.SOUTH);
+
+        searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
+        });
+        resultsList.addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting()) return;
+            int index = resultsList.getSelectedIndex();
+            if (index >= 0 && index < resultTimestamps.size()) {
+                timestampField.setText(resultTimestamps.get(index));
+            }
+        });
+        resultsList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    insertSelected();
+                }
+            }
+        });
+
         insertButton.addActionListener(e -> {
             String timestamp;
             try {
@@ -50,10 +102,72 @@ public final class LogLinkDialog extends JPanel {
             }
             if (!target.isEditable() || !target.isEnabled()) return;
             target.replaceSelection("[" + timestamp + "]");
+            clearSearchResults();
             close.run();
             target.requestFocusInWindow();
         });
-        cancelButton.addActionListener(e -> close.run());
+        cancelButton.addActionListener(e -> {
+            clearSearchResults();
+            close.run();
+        });
+
+        refreshResults();
+    }
+
+    private void refreshResults() {
+        String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
+        resultsModel.clear();
+        resultTimestamps.clear();
+        List<List<String>> entries;
+        try {
+            entries = entriesProvider.get();
+        } catch (RuntimeException ex) {
+            return;
+        }
+        // Newest entries first: the log file stores entries oldest-first.
+        for (int i = entries.size() - 1; i >= 0 && resultsModel.size() < MAX_RESULTS; i--) {
+            List<String> entry = entries.get(i);
+            if (entry == null || entry.isEmpty()) continue;
+            String header = entry.get(0).trim();
+            String raw = header.replaceAll(" \\(\\d+\\)$", "");
+            if (!utils.DateHandler.isTimestamp(raw)) continue;
+            String preview = contentPreview(entry);
+            if (!query.isEmpty()
+                    && !header.toLowerCase(Locale.ROOT).contains(query)
+                    && !preview.toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            resultsModel.addElement(header + " — " + preview);
+            resultTimestamps.add(raw);
+        }
+    }
+
+    void insertSelected() {
+        int index = resultsList.getSelectedIndex();
+        if (index < 0 || index >= resultTimestamps.size()) return;
+        timestampField.setText(resultTimestamps.get(index));
+        insertButton.doClick();
+    }
+
+    void clearSearchResults() {
+        searchField.setText("");
+        resultsModel.clear();
+        resultTimestamps.clear();
+    }
+
+    private static String contentPreview(List<String> entry) {
+        StringBuilder preview = new StringBuilder();
+        for (int i = 1; i < entry.size() && preview.length() < PREVIEW_LENGTH; i++) {
+            String line = entry.get(i).trim();
+            if (line.isEmpty()) continue;
+            if (preview.length() > 0) preview.append(' ');
+            preview.append(line);
+        }
+        if (preview.length() > PREVIEW_LENGTH) {
+            preview.setLength(PREVIEW_LENGTH - 3);
+            preview.append("...");
+        }
+        return preview.toString();
     }
 
     private void showError(String message) {
@@ -62,10 +176,22 @@ public final class LogLinkDialog extends JPanel {
     }
 
     public static void showInsertLogLinkDialog(JTextComponent target, Predicate<String> entryExists) {
+        showInsertLogLinkDialog(target, entryExists, null);
+    }
+
+    public static void showInsertLogLinkDialog(JTextComponent target, Predicate<String> entryExists,
+            main.LogTextEditor editor) {
         if (target == null || !target.isEditable() || !target.isEnabled()) return;
         var parent = SwingUtilities.getWindowAncestor(target);
         var dialog = new JDialog(parent, "Insert Log Link", Dialog.ModalityType.APPLICATION_MODAL);
-        var content = new LogLinkDialog(target, entryExists, dialog::dispose);
+        Supplier<List<List<String>>> provider = editor == null
+                ? List::of
+                : editor::getLinkableEntries;
+        var content = new LogLinkDialog(target, entryExists, provider, dialog::dispose);
+        AutoCloseable registration = editor == null ? null : editor.registerSensitiveWindow(() -> {
+            content.clearSearchResults();
+            dialog.dispose();
+        });
         dialog.setContentPane(content);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.getRootPane().setDefaultButton(content.insertButton);
@@ -75,7 +201,19 @@ public final class LogLinkDialog extends JPanel {
         dialog.pack();
         dialog.setSize(Math.max(500, dialog.getWidth()), dialog.getHeight());
         dialog.setLocationRelativeTo(parent);
-        SwingUtilities.invokeLater(() -> content.timestampField.requestFocusInWindow());
-        dialog.setVisible(true);
+        SwingUtilities.invokeLater(() -> content.searchField.requestFocusInWindow());
+        try {
+            dialog.setVisible(true);
+        } finally {
+            if (registration != null) {
+                try {
+                    registration.close();
+                } catch (Exception ignored) {
+                    // Registry cleanup is best effort once the dialog has closed.
+                }
+            }
+            content.clearSearchResults();
+            dialog.dispose();
+        }
     }
 }

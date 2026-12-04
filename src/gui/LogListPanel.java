@@ -711,7 +711,7 @@ public final class LogListPanel extends JPanel {
         previewScrollPane.setBorder(BorderFactory.createEmptyBorder());
 
         // Add formatting buttons panel
-        var formattingPanel = new FormattingPanel(entryArea, editor::hasLogEntry);
+        var formattingPanel = new FormattingPanel(entryArea, editor::hasLogEntry, editor);
         entryContainer.add(formattingPanel, BorderLayout.NORTH);
 
         lockPanel.setOpaque(false);
