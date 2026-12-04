@@ -221,11 +221,22 @@ class LogLinkDialogTest {
     @Test
     void clearingSearchStateEmptiesResultsAndQuery() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> PICKER_ENTRIES, () -> {});
+            var providerCalls = new AtomicInteger();
+            var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> {
+                providerCalls.incrementAndGet();
+                return PICKER_ENTRIES;
+            }, () -> {});
             panel.searchField.setText("groceries");
+            panel.timestampField.setText("13:23 2022-12-19");
+            int callsBeforeClear = providerCalls.get();
+
             panel.clearSearchResults();
+
             assertEquals(0, panel.resultsModel.size());
             assertEquals("", panel.searchField.getText());
+            assertEquals("", panel.timestampField.getText());
+            assertEquals(callsBeforeClear, providerCalls.get(),
+                    "Clearing sensitive state must not recreate entry previews");
         });
     }
 

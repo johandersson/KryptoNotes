@@ -9,6 +9,8 @@ import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.*;
+import javax.swing.text.AbstractDocument;
+import javax.swing.text.BadLocationException;
 import javax.swing.text.JTextComponent;
 import utils.LogEntryLink;
 
@@ -27,6 +29,7 @@ public final class LogLinkDialog extends JPanel {
 
     private final transient Supplier<List<List<String>>> entriesProvider;
     private final List<String> resultTimestamps = new ArrayList<>();
+    private boolean clearingSensitiveState;
 
     LogLinkDialog(JTextComponent target, Predicate<String> entryExists, Runnable close) {
         this(target, entryExists, List::of, close);
@@ -93,9 +96,9 @@ public final class LogLinkDialog extends JPanel {
         add(buttons, BorderLayout.SOUTH);
 
         searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
-            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
-            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refreshResults(); }
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { refreshResultsUnlessClearing(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { refreshResultsUnlessClearing(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { refreshResultsUnlessClearing(); }
         });
         resultsList.addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) return;
@@ -143,6 +146,10 @@ public final class LogLinkDialog extends JPanel {
         refreshResults();
     }
 
+    private void refreshResultsUnlessClearing() {
+        if (!clearingSensitiveState) refreshResults();
+    }
+
     private void refreshResults() {
         String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
         resultsModel.clear();
@@ -179,9 +186,31 @@ public final class LogLinkDialog extends JPanel {
     }
 
     void clearSearchResults() {
-        searchField.setText("");
-        resultsModel.clear();
-        resultTimestamps.clear();
+        clearingSensitiveState = true;
+        try {
+            resultsList.clearSelection();
+            resultsModel.clear();
+            resultTimestamps.clear();
+            clearTextField(searchField);
+            clearTextField(timestampField);
+            errorLabel.setText(" ");
+        } finally {
+            clearingSensitiveState = false;
+        }
+    }
+
+    private static void clearTextField(JTextField field) {
+        if (!(field.getDocument() instanceof AbstractDocument document)) {
+            throw new IllegalStateException("Sensitive text field must use an AbstractDocument");
+        }
+        int length = document.getLength();
+        if (length == 0) return;
+        try {
+            document.replace(0, length, "\0".repeat(length), null);
+            document.remove(0, length);
+        } catch (BadLocationException e) {
+            throw new IllegalStateException("Unable to clear sensitive link dialog content", e);
+        }
     }
 
     private static String contentPreview(List<String> entry) {
