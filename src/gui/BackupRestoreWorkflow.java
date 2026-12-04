@@ -41,6 +41,11 @@ final class BackupRestoreWorkflow {
         void importBackup(Path backupPath, BackupDuplicateResolution resolution) throws Exception;
     }
 
+    @FunctionalInterface
+    interface Wiper {
+        void wipe(Path file) throws Exception;
+    }
+
     private BackupRestoreWorkflow() {}
 
     static boolean importBackup(
@@ -74,6 +79,63 @@ final class BackupRestoreWorkflow {
             if (preview != null) {
                 preview.clearSensitiveData();
             }
+        }
+    }
+
+    static boolean importPlaintext(
+            Path activeLog,
+            Path plainLog,
+            ResolutionSelector resolutionSelector,
+            Message errorMessage,
+            Runnable successMessage,
+            Previewer previewer,
+            Importer importer,
+            Confirmation wipeConfirmation,
+            Wiper wiper) {
+        BackupImportPreview preview = null;
+        try {
+            if (!isValidPlaintextSelection(activeLog, plainLog)) {
+                errorMessage.show("Invalid File",
+                    "Select an unencrypted .LOG file. Encrypted backups are imported with Import from Backup.");
+                return false;
+            }
+
+            preview = previewer.preview(plainLog);
+            BackupDuplicateResolution resolution = resolutionSelector.select(preview);
+            if (resolution == null) {
+                return false;
+            }
+
+            importer.importBackup(plainLog, resolution);
+            successMessage.run();
+        } catch (Exception e) {
+            errorMessage.show("Import Failed",
+                "Unable to import the selected .LOG file. The active log was not changed.");
+            return false;
+        } finally {
+            if (preview != null) {
+                preview.clearSensitiveData();
+            }
+        }
+        offerSecureWipe(plainLog, wipeConfirmation, errorMessage, wiper);
+        return true;
+    }
+
+    private static void offerSecureWipe(
+            Path plainLog, Confirmation wipeConfirmation, Message errorMessage, Wiper wiper) {
+        if (!wipeConfirmation.confirm(
+                "Secure Wipe Original",
+                "The entries are now stored in your encrypted log.<br><br>"
+                    + "Securely wipe the original unencrypted file?<br>"
+                    + plainLog.getFileName()
+                    + "<br><br>This cannot be undone.")) {
+            return;
+        }
+        try {
+            wiper.wipe(plainLog);
+        } catch (Exception e) {
+            errorMessage.show("Secure Wipe Failed",
+                "The import succeeded, but the original unencrypted file could not be wiped. Delete it manually.");
         }
     }
 
@@ -121,6 +183,14 @@ final class BackupRestoreWorkflow {
         return !activeLog.toAbsolutePath().normalize().equals(backup.toAbsolutePath().normalize())
             && Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
             && BackupRestoreVerifier.isValidEncryptedBackup(backup);
+    }
+
+    private static boolean isValidPlaintextSelection(Path activeLog, Path plainLog) throws IOException {
+        AppPathPolicy.assertSafeRegularFile(activeLog);
+        AppPathPolicy.assertSafeRegularFile(plainLog);
+        return !activeLog.toAbsolutePath().normalize().equals(plainLog.toAbsolutePath().normalize())
+            && Files.isRegularFile(plainLog, LinkOption.NOFOLLOW_LINKS)
+            && !encryption.EncryptionDetector.isFileEncrypted(plainLog);
     }
 
     private static String formatSize(long bytes) {

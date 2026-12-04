@@ -158,6 +158,15 @@ In **Settings**, choose **Import from Backup** and select your encrypted `.enc` 
 
 Duplicate previews contain decrypted note text and are treated as sensitive windows. Locking the app closes and clears the preview and cancels the import.
 
+### Import an unencrypted .LOG file
+
+In **Settings**, choose **Import unencrypted .LOG-file** to bring a plain-text Notepad-style `.LOG` file (`.txt` or `.log`) into your encrypted log. The file must contain timestamped `.LOG` entries; encrypted files are rejected here and belong under **Import from Backup**.
+
+* Imported entries are always saved into your encrypted log file; the plain text is never stored unencrypted
+* Duplicate timestamps use the same preview with **Overwrite Duplicates**, **Merge Duplicates**, or **Cancel**
+* After a successful import, KryptoNotes offers to securely wipe the original unencrypted file (this cannot be undone)
+* In-memory copies of the unencrypted text are dropped as soon as the import completes
+
 # 🔐 Encryption
 
 ### Encryption Policy

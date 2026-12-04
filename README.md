@@ -26,6 +26,8 @@ KryptoNotes keeps the familiar `.LOG`-style workflow but uses **encrypted storag
 
 To import, choose **Import from Backup** in Settings and select your encrypted `.enc` or `.bak.enc` file. KryptoNotes preserves unique entries and previews entries with duplicate timestamps. Choose **Overwrite Duplicates** to use the backup versions or **Merge Duplicates** to keep both versions.
 
+You can also choose **Import unencrypted .LOG-file** in Settings to import a plain-text Notepad-style `.LOG` file into your encrypted log. The same duplicate preview applies, and after a successful import KryptoNotes offers to securely wipe the original unencrypted file.
+
 Inspired by [the .LOG functionality in Windows Notepad](https://www.howtogeek.com/258545/how-to-use-notepad-to-create-a-dated-log-or-journal-file/), KryptoNotes extends the workflow with:
 
 * structured entries

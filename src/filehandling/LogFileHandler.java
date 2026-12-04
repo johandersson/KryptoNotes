@@ -995,6 +995,75 @@ public class LogFileHandler implements LogFileOperations {
         }
     }
 
+    public BackupImportPreview previewPlaintextImport(Path plainPath) throws Exception {
+        mutationLock.lock();
+        try {
+            List<String> plainLines = readPlaintextLogLines(plainPath);
+            try {
+                return BackupImportPlanner.preview(getLines(), plainLines);
+            } finally {
+                plainLines.clear();
+            }
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    public void importPlaintextLog(Path plainPath, BackupDuplicateResolution resolution) throws Exception {
+        mutationLock.lock();
+        List<String> pendingBeforeImport = cache.hasPendingWrites() ? cache.getPendingLines() : null;
+        try {
+            List<String> plainLines = readPlaintextLogLines(plainPath);
+            List<String> importedLines;
+            try {
+                importedLines = BackupImportPlanner.merge(getLines(), plainLines, resolution);
+            } finally {
+                // Drop references to the unencrypted source text as soon as it is merged.
+                plainLines.clear();
+            }
+            cache.clearPendingWrites();
+            entryEditor.setBackupManager(backupManager);
+            entryEditor.writeLines(importedLines, true);
+            importedLines.clear();
+            invalidateEntryCache();
+            notifyCacheInvalidationListeners();
+        } catch (Exception failure) {
+            if (pendingBeforeImport != null) {
+                cache.setPendingLines(pendingBeforeImport);
+            }
+            throw failure;
+        } finally {
+            mutationLock.unlock();
+        }
+    }
+
+    private List<String> readPlaintextLogLines(Path plainPath) throws java.io.IOException {
+        Path target = filePath.toAbsolutePath().normalize();
+        Path source = plainPath.toAbsolutePath().normalize();
+        security.AppPathPolicy.assertSafeRegularFile(target);
+        security.AppPathPolicy.assertSafeRegularFile(source);
+        if (target.equals(source)
+                || !Files.isRegularFile(source, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.io.IOException("Invalid unencrypted .LOG file selection");
+        }
+        if (Files.size(source) > ResourceLimits.MAX_FILE_SIZE) {
+            throw new java.io.IOException("File exceeds the allowed size limit");
+        }
+        if (encryption.EncryptionDetector.isFileEncrypted(source)) {
+            throw new java.io.IOException("File is encrypted; use Import from Backup instead");
+        }
+
+        List<String> lines = stripLogHeader(
+            Files.readAllLines(source, java.nio.charset.StandardCharsets.UTF_8));
+        for (List<String> entry : LogParser.parseAllEntries(lines)) {
+            if (!entry.isEmpty() && LogParser.isTimestampLine(entry.get(0))) {
+                return lines;
+            }
+        }
+        lines.clear();
+        throw new java.io.IOException("File does not contain any .LOG entries");
+    }
+
     public void restoreBackup(Path backupPath) throws java.io.IOException {
         mutationLock.lock();
         try {

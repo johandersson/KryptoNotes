@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicate-import previews are registered as sensitive windows, cleared, and closed automatically on lock
 - Entry and duplicate-preview Swing documents overwrite their backing content during lock cleanup to prevent live-heap recovery of removed plaintext
 
+### Added
+- **Import unencrypted .LOG-file** button in Settings imports plain-text Notepad-style `.LOG` files into the encrypted log with the same duplicate preview (overwrite/merge/cancel), drops in-memory copies of the unencrypted text after import, and offers to securely wipe the original file
+
 ### Removed
 - **"Open in Notepad" / "Open in Text Editor" button** and the underlying `NotepadOpener` helper
 - **"Fix Linebreak Formatting" button** and the underlying `LogFileFormatter` helper

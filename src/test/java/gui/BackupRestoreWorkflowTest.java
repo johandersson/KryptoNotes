@@ -130,6 +130,128 @@ class BackupRestoreWorkflowTest {
         assertTrue(preview.duplicates().isEmpty());
     }
 
+    @Test
+    void plaintextImportOffersSecureWipeAfterSuccessfulImport() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path plain = Files.writeString(tempDir.resolve("old.txt"), ".LOG\n\n09:00 2026-12-01\nPlain entry\n");
+        BackupImportPreview preview = new BackupImportPreview(1, 1, List.of());
+        AtomicReference<Path> wiped = new AtomicReference<>();
+        List<String> wipePrompts = new ArrayList<>();
+
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            active,
+            plain,
+            selectedPreview -> BackupDuplicateResolution.MERGE,
+            (title, message) -> fail(message),
+            () -> {},
+            selected -> preview,
+            (selected, resolution) -> assertEquals(BackupDuplicateResolution.MERGE, resolution),
+            (title, message) -> {
+                wipePrompts.add(message);
+                return true;
+            },
+            wiped::set
+        );
+
+        assertTrue(imported);
+        assertEquals(plain, wiped.get());
+        assertEquals(1, wipePrompts.size());
+        assertTrue(wipePrompts.get(0).contains("wipe"));
+        assertTrue(preview.duplicates().isEmpty());
+    }
+
+    @Test
+    void decliningSecureWipeKeepsOriginalPlaintextFile() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path plain = Files.writeString(tempDir.resolve("old.txt"), ".LOG\n\n09:00 2026-12-01\nPlain entry\n");
+
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            active,
+            plain,
+            selectedPreview -> BackupDuplicateResolution.MERGE,
+            (title, message) -> fail(message),
+            () -> {},
+            selected -> new BackupImportPreview(1, 1, List.of()),
+            (selected, resolution) -> {},
+            (title, message) -> false,
+            file -> fail("Declined wipe must not delete the file")
+        );
+
+        assertTrue(imported);
+        assertTrue(Files.exists(plain));
+    }
+
+    @Test
+    void cancellingPlaintextImportNeverImportsOrPromptsForWipe() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path plain = Files.writeString(tempDir.resolve("old.txt"), ".LOG\n\n09:00 2026-12-01\nPlain entry\n");
+        BackupImportPreview preview = new BackupImportPreview(1, 0, List.of());
+
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            active,
+            plain,
+            selectedPreview -> null,
+            (title, message) -> fail(message),
+            () -> fail("Cancelled import must not report success"),
+            selected -> preview,
+            (selected, resolution) -> fail("Cancelled import must not modify the log"),
+            (title, message) -> {
+                fail("Cancelled import must not offer secure wipe");
+                return false;
+            },
+            file -> fail("Cancelled import must not wipe the file")
+        );
+
+        assertFalse(imported);
+        assertTrue(preview.duplicates().isEmpty());
+    }
+
+    @Test
+    void plaintextImportRejectsEncryptedFileSelection() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path encrypted = encryptedBackup("secret");
+        List<String> errors = new ArrayList<>();
+
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            active,
+            encrypted,
+            selectedPreview -> fail("Encrypted selection must never reach duplicate resolution"),
+            (title, message) -> errors.add(message),
+            () -> fail("Rejected selection must not report success"),
+            selected -> fail("Rejected selection must not be previewed"),
+            (selected, resolution) -> fail("Rejected selection must not be imported"),
+            (title, message) -> false,
+            file -> fail("Rejected selection must not be wiped")
+        );
+
+        assertFalse(imported);
+        assertEquals(1, errors.size());
+    }
+
+    @Test
+    void wipeFailureReportsErrorButImportStillSucceeds() throws Exception {
+        Path active = Files.writeString(tempDir.resolve("log.txt"), "current");
+        Path plain = Files.writeString(tempDir.resolve("old.txt"), ".LOG\n\n09:00 2026-12-01\nPlain entry\n");
+        List<String> errors = new ArrayList<>();
+
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            active,
+            plain,
+            selectedPreview -> BackupDuplicateResolution.MERGE,
+            (title, message) -> errors.add(title),
+            () -> {},
+            selected -> new BackupImportPreview(1, 1, List.of()),
+            (selected, resolution) -> {},
+            (title, message) -> true,
+            file -> {
+                throw new java.io.IOException("wipe failed");
+            }
+        );
+
+        assertTrue(imported);
+        assertEquals(List.of("Secure Wipe Failed"), errors);
+    }
+
     private Path encryptedBackup(String content) throws Exception {
         Path backup = tempDir.resolve("backup.enc");
         byte[] salt = EncryptionManager.getInstance().generateSalt();

@@ -231,9 +231,12 @@ public final class SettingsPanel extends JPanel {
         backupButton.addActionListener(e -> backupLogFile());
         var restoreButton = new StandardButton("Import from Backup", new Color(0xE0E0E0), new Color(0xB0B0B0));
         restoreButton.addActionListener(e -> importBackupFile());
+        var importPlainButton = new StandardButton("Import unencrypted .LOG-file", new Color(0xE0E0E0), new Color(0xB0B0B0));
+        importPlainButton.addActionListener(e -> importPlaintextLogFile());
 
         panel.add(backupButton);
         panel.add(restoreButton);
+        panel.add(importPlainButton);
         return panel;
     }
 
@@ -817,6 +820,50 @@ public final class SettingsPanel extends JPanel {
                 editor.getFullLogPanel().loadFullLog();
             } catch (Exception ex) {
                 DialogHelper.showError(editor, "Import Warning", "Backup imported, but the views could not be refreshed.");
+            }
+        }
+    }
+
+    private void importPlaintextLogFile() {
+        var chooser = new JFileChooser();
+        chooser.setDialogTitle("Select Unencrypted .LOG File to Import");
+        chooser.setCurrentDirectory(new java.io.File(System.getProperty("user.home")));
+        chooser.setFileFilter(new javax.swing.filechooser.FileFilter() {
+            @Override
+            public boolean accept(java.io.File file) {
+                String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+                return file.isDirectory() || name.endsWith(".txt") || name.endsWith(".log");
+            }
+
+            @Override
+            public String getDescription() {
+                return "Unencrypted .LOG Files (*.txt, *.log)";
+            }
+        });
+
+        if (chooser.showOpenDialog(editor) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        Path plainPath = chooser.getSelectedFile().toPath();
+        boolean imported = BackupRestoreWorkflow.importPlaintext(
+            logFileHandler.getFilePath(),
+            plainPath,
+            this::selectDuplicateResolution,
+            (title, message) -> DialogHelper.showError(editor, title, message),
+            () -> DialogHelper.showSuccess(editor, "Import Complete", ".LOG File Imported",
+                "The entries are now stored in your encrypted log file."),
+            logFileHandler::previewPlaintextImport,
+            logFileHandler::importPlaintextLog,
+            (title, message) -> DialogHelper.confirm(editor, title, message),
+            SecureDeletionUtils::wipeFile
+        );
+        if (imported && editor != null) {
+            try {
+                editor.loadLogEntries();
+                editor.getFullLogPanel().loadFullLog();
+            } catch (Exception ex) {
+                DialogHelper.showError(editor, "Import Warning", ".LOG file imported, but the views could not be refreshed.");
             }
         }
     }
