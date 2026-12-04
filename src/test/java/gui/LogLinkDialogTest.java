@@ -201,7 +201,9 @@ class LogLinkDialogTest {
             var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> PICKER_ENTRIES, () -> {});
             panel.searchField.setText("2022-12");
             assertEquals(1, panel.resultsModel.size());
-            assertTrue(panel.resultsModel.get(0).contains("13:23 2022-12-19"));
+            String result = panel.resultsModel.get(0);
+            assertTrue(result.contains("13:23 "));
+            assertTrue(result.contains("<span style='background-color: #ffff00;'>2022-12</span>-19"));
         });
     }
 
@@ -209,13 +211,21 @@ class LogLinkDialogTest {
     void searchMatchesContentBeyondDisplayedPreview() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var entries = java.util.List.of(java.util.List.of(
-                    "13:23 2022-12-19", "x".repeat(120), "deeply hidden narwhal"));
+                    "13:23 2022-12-19",
+                    "x".repeat(120) + " <captain> deeply hidden narwhal & whale"));
             var panel = new LogLinkDialog(new JTextArea(), timestamp -> true, () -> entries, () -> {});
 
             panel.searchField.setText("narwhal");
 
             assertEquals(1, panel.resultsModel.size());
-            assertTrue(panel.resultsModel.get(0).contains("13:23 2022-12-19"));
+            String result = panel.resultsModel.get(0);
+            assertTrue(result.contains("13:23 2022-12-19"));
+            assertTrue(result.contains("deeply hidden"));
+            assertTrue(result.contains("<span style='background-color: #ffff00;'>narwhal</span>"));
+            assertTrue(result.contains("&lt;captain&gt;"));
+            assertTrue(result.contains("&amp; whale"));
+            assertFalse(result.contains("x".repeat(80)),
+                    "The preview should surround the hit instead of showing the entry start");
         });
     }
 

@@ -30,6 +30,9 @@ public final class LogLinkDialog extends JPanel {
     private List<List<String>> linkableEntries = List.of();
     private boolean clearingSensitiveState;
 
+    private record SearchMatch(int lineIndex, String line, int start) {}
+    private record PreviewContext(String text, int matchStart, boolean clippedStart, boolean clippedEnd) {}
+
     LogLinkDialog(JTextComponent target, Predicate<String> entryExists, Runnable close) {
         this(target, entryExists, List::of, close);
     }
@@ -169,26 +172,76 @@ public final class LogLinkDialog extends JPanel {
             String header = entry.get(0).trim();
             String raw = header.replaceAll(" \\(\\d+\\)$", "");
             if (!utils.DateHandler.isTimestamp(raw)) continue;
-            if (!query.isEmpty() && !entryContains(entry, query)) continue;
-            String preview = contentPreview(entry);
-            resultsModel.addElement(header + " — " + preview);
+            SearchMatch match = query.isEmpty() ? null : findFirstMatch(entry, query);
+            if (!query.isEmpty() && match == null) continue;
+            resultsModel.addElement(resultHtml(header, entry, match, query));
             resultTimestamps.add(raw);
         }
     }
 
-    private static boolean entryContains(List<String> entry, String query) {
-        for (String line : entry) {
-            if (line != null && containsIgnoreCase(line, query)) return true;
+    private static SearchMatch findFirstMatch(List<String> entry, String query) {
+        for (int lineIndex = 0; lineIndex < entry.size(); lineIndex++) {
+            String line = entry.get(lineIndex);
+            if (line == null) continue;
+            line = line.trim();
+            int start = indexOfIgnoreCase(line, query);
+            if (start >= 0) return new SearchMatch(lineIndex, line, start);
         }
-        return false;
+        return null;
     }
 
-    private static boolean containsIgnoreCase(String text, String query) {
+    private static int indexOfIgnoreCase(String text, String query) {
         int lastStart = text.length() - query.length();
         for (int start = 0; start <= lastStart; start++) {
-            if (text.regionMatches(true, start, query, 0, query.length())) return true;
+            if (text.regionMatches(true, start, query, 0, query.length())) return start;
         }
-        return false;
+        return -1;
+    }
+
+    private static String resultHtml(
+            String header, List<String> entry, SearchMatch match, String query) {
+        String headerHtml = escapeHtml(header);
+        String previewHtml = escapeHtml(contentPreview(entry));
+        if (match != null) {
+            if (match.lineIndex() == 0) {
+                headerHtml = highlightHtml(header, match.start(), query.length());
+            } else {
+                PreviewContext context = previewAroundMatch(match.line(), match.start(), query.length());
+                previewHtml = (context.clippedStart() ? "..." : "")
+                    + highlightHtml(context.text(), context.matchStart(), query.length())
+                    + (context.clippedEnd() ? "..." : "");
+            }
+        }
+        return "<html>" + headerHtml + " — " + previewHtml + "</html>";
+    }
+
+    private static PreviewContext previewAroundMatch(String text, int matchStart, int matchLength) {
+        int contextBefore = Math.max(0, (PREVIEW_LENGTH - matchLength) / 2);
+        int start = Math.max(0, matchStart - contextBefore);
+        int end = Math.min(text.length(), start + PREVIEW_LENGTH);
+        start = Math.max(0, end - PREVIEW_LENGTH);
+        return new PreviewContext(
+            text.substring(start, end),
+            matchStart - start,
+            start > 0,
+            end < text.length());
+    }
+
+    private static String highlightHtml(String text, int start, int length) {
+        int end = Math.min(text.length(), start + length);
+        return escapeHtml(text.substring(0, start))
+            + "<span style='background-color: #ffff00;'>"
+            + escapeHtml(text.substring(start, end))
+            + "</span>"
+            + escapeHtml(text.substring(end));
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;");
     }
 
     void insertSelected() {
